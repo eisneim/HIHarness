@@ -1,4 +1,6 @@
 latest_context.json
+latest_store.json
+backend/workspace/
 
 node_modules
 dist

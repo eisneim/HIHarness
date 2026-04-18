@@ -114,6 +114,15 @@ async def _handle_agent_chat(
     manager: ConnectionManager,
     stop_events: Dict
 ):
+    # Debug: save raw state sent from frontend for comparison with built context
+    if getattr(agent, 'debug', False):
+        import json, os
+        from pathlib import Path
+        debug_dir = Path(__file__).parent.parent
+        store_path = debug_dir / "latest_store.json"
+        store_path.write_text(json.dumps(state, ensure_ascii=False, indent=2))
+        print(f"[debug] store sent by client written to {store_path} ({state.get('tasks', []).__len__()} tasks)")
+
     stop_event = stop_events.get(task_id)
 
     async def stream_callback(data: Dict):
