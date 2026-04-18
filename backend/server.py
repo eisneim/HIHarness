@@ -31,7 +31,7 @@ from fastapi.responses import HTMLResponse
 
 from backend.ws_handler import ConnectionManager, register_ws
 from backend.agent_core import PiAgent
-from backend.default import DEFAULT_SYSTEM_PROMPT, DEFAULT_SKILLS, DEFAULT_MCPS
+from backend.default import DEFAULT_EXTRA_SYSTEM_PROMPT, DEFAULT_SKILLS, DEFAULT_MCPS
 from backend import prompt_builder
 import concurrent.futures
 
@@ -43,7 +43,7 @@ logging.basicConfig(
 )
 
 
-def create_app():
+def create_app(debug: bool = False):
     app = FastAPI(title="HiHarness")
     app.add_middleware(
         CORSMiddleware,
@@ -92,7 +92,9 @@ def create_app():
         model_client=client,
         model=model,
         workspace_dir=workspace_dir,
+        debug=debug,
     )
+    print(f"[server] agent debug={debug}, workspace={workspace_dir}")
 
     # ── MCP server initialization ─────────────────────────────────────────────
     mcp_servers = {}
@@ -121,13 +123,30 @@ def create_app():
     except Exception as e:
         print(f"[server] MCP initialization failed (non-fatal): {e}")
 
+    # Load skill configs from yaml and merge into skill dicts
+    skill_cfgs: dict = cd.get("skills", {})
+    skills_with_config: list = []
+    for skill in DEFAULT_SKILLS:
+        skill_id = skill.get("id", "")
+        cfg = skill_cfgs.get(skill_id, {})
+        # Resolve env var values (e.g. apiKeyEnv → actual env var)
+        resolved_cfg = {}
+        for k, v in cfg.items():
+            if isinstance(v, str) and v.endswith("Env"):
+                resolved_cfg[k] = os.environ.get(v, "")
+            else:
+                resolved_cfg[k] = v
+        skill_copy = dict(skill)
+        if resolved_cfg:
+            skill_copy["config"] = resolved_cfg
+        skills_with_config.append(skill_copy)
+
     # ── Prompt builder setup ──────────────────────────────────────────────────
-    # DEFAULT_SKILLS / DEFAULT_MCPS already imported at module level
     prompt_builder.setup(
         workspace_dir=workspace_dir,
         model=model,
         tools={n: t for n, t in agent.tools.items()},
-        skills=DEFAULT_SKILLS,
+        skills=skills_with_config,
         mcp_servers=DEFAULT_MCPS,
     )
 
@@ -166,7 +185,8 @@ def create_app():
     @app.get("/api/config")
     async def get_config():
         return {
-            "systemPrompt": DEFAULT_SYSTEM_PROMPT,
+            "systemPrompt": prompt_builder.get_full_system_prompt(),
+            "extraSystemPrompt": DEFAULT_EXTRA_SYSTEM_PROMPT,
             "tools": [
                 {
                     "id": name,
@@ -177,7 +197,13 @@ def create_app():
                 }
                 for name, tool in agent.tools.items()
             ],
-            "skills": DEFAULT_SKILLS,
+            "skills": [
+                {
+                    **{k: v for k, v in s.items() if k != 'content'},
+                    **{"content": s.get("content", "")}  # include content for frontend to send back
+                }
+                for s in DEFAULT_SKILLS
+            ],
             "mcps": DEFAULT_MCPS,
         }
 
@@ -227,11 +253,13 @@ output
 
 def main():
     parser = argparse.ArgumentParser(description="HiHarness Backend")
+    parser.add_argument("--debug", action="store_true", help="Write latest_context.json before each LLM call")
     parser.add_argument("--port", type=int, default=8001)
-    args = parser.parse_args()
 
     import uvicorn
-    app = create_app()
+    args = parser.parse_args()
+    print(f"[server] debug={args.debug}, port={args.port}")
+    app = create_app(debug=args.debug)
     uvicorn.run(app, host="0.0.0.0", port=args.port)
 
 

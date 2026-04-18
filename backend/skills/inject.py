@@ -66,17 +66,10 @@ def build_skill_user_message(
 # ── Skill content retrieval ─────────────────────────────────────────────────────
 
 def get_skill_content(skill: Dict[str, Any], args: str = '') -> str:
-    """Extract skill content as a string.
+    """Extract skill content as a string, with config variable substitution.
 
-    For file-based skills the content is already in `skill['content']`.
-    For Python bundled skills, call `skill['_module'].get_prompt(args, context)`.
-
-    Args:
-        skill: A skill dict (from DEFAULT_SKILLS or BUNDLED_SKILLS).
-        args:  Optional argument string to pass to bundled Python skills.
-
-    Returns:
-        The skill prompt content as a plain string.
+    Supports `{config.field}` substitution from skill['config'] dict.
+    Bundled Python skills use `_module.get_prompt()`.
     """
     # Bundled Python skill — use get_prompt()
     mod = skill.get('_module')
@@ -85,8 +78,17 @@ def get_skill_content(skill: Dict[str, Any], args: str = '') -> str:
         if callable(get_prompt):
             return get_prompt(args, {})  # context dict is empty here; extend as needed
 
-    # File-based skill — use pre-loaded content
-    return skill.get('content', '')
+    # File-based skill — substitute {config.*} variables
+    content = skill.get('content', '')
+    cfg = skill.get('config') or {}
+
+    def replacer(m):
+        key = m.group(1)
+        return str(cfg.get(key, m.group(0)))
+
+    import re
+    content = re.sub(r'\{config\.([^}]+)\}', replacer, content)
+    return content
 
 
 # ── Core injection logic ───────────────────────────────────────────────────────

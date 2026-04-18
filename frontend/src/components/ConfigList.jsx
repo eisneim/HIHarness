@@ -39,10 +39,10 @@ class ConfigList extends React.Component {
           className="detail-view__textarea detail-view__textarea--system"
           value={this.props.systemPrompt}
           onChange={this.handleSystemChange.bind(this)}
-          placeholder="输入系统提示词..."
+          placeholder="输入附加系统指令..."
           rows={16}
         />
-        <div className="config-list__hint">修改后自动保存到本地</div>
+        <div className="config-list__hint">修改后自动合并到基础系统指令，保存到本地</div>
       </div>
     )
   }

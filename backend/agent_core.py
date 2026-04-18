@@ -7,7 +7,9 @@ import os
 import asyncio
 import inspect
 from typing import Dict, List, Any, Callable, Optional, Awaitable
+from pathlib import Path
 from types import SimpleNamespace
+import re
 
 from backend.constants import Role, Message, Tool
 from backend.tools import create_read_tool, create_write_tool, create_edit_tool, create_bash_tool
@@ -19,7 +21,6 @@ from backend.tools.todo_write import create_todo_write_tool
 from backend.tools.sleep import create_sleep_tool
 from backend.skills import DEFAULT_SKILLS
 from backend.skills.inject import (
-    inject_skill_into_messages,
     get_skill_allowed_tools,
     get_skill_model_override,
     extract_skill_names,
@@ -34,12 +35,14 @@ class PiAgent:
         model: str = "qwen3.5-plus",
         max_iterations: int = 30,
         workspace_dir: Optional[str] = None,
+        debug: bool = False,
     ):
         self.model_client = model_client
         self.model = model
         self.max_iterations = max_iterations
         self.Role = Role
         self.workspace_dir = workspace_dir or os.getcwd()
+        self.debug = debug
 
         self.tools: Dict[str, Tool] = {
             "read": create_read_tool(),
@@ -118,17 +121,25 @@ class PiAgent:
     def build_messages_from_state(self, state: Dict) -> List[Dict]:
         """Convert frontend state to OpenAI messages format.
 
-        After building the messages list from frontend state, auto-inject
-        enabled skills with `userInvocable=False` as meta user messages.
-        Skills with `allowedTools` or `model` overrides are noted in logs.
+        The frontend Redux store is the single source of truth for the LLM context.
+        This function:
+          1. Reconstructs the messages array from all enabled tasks' items in frontend state.
+          2. Builds the system prompt (with tools/skills/descriptions) via prompt_builder.
+          3. Does NOT auto-inject skill content — the frontend controls what appears in context.
         """
         messages = []
-        tasks = state.get("tasks", [])
+        all_tasks = state.get("tasks", [])
+        print(f"[build_messages] tasks count={len(all_tasks)}")
+        for i, task in enumerate(all_tasks):
+            print(f"[build_messages] task[{i}] id={task.get('id')} items={len(task.get('items', []))}")
+            for j, item in enumerate(task.get("items", [])):
+                print(f"[build_messages]   item[{j}] type={item.get('type')} content={repr(item.get('content', '')[:50])}")
 
-        for task in tasks:
-            task_enabled = task.get("enabled", True)
+        for task in all_tasks:
+            if not task.get("enabled", True):
+                continue
             for item in task.get("items", []):
-                if not task_enabled or not item.get("enabled", True):
+                if not item.get("enabled", True):
                     continue
 
                 item_type = item.get("type")
@@ -141,22 +152,38 @@ class PiAgent:
                 elif item_type in ("assistant", "system_assistant", "system"):
                     if item_type == "assistant" or (item_type == "system" and role == "assistant"):
                         tool_calls = item.get("tool_calls")
-                        reasoning = item.get("reasoning")
+                        reasoning = item.get("reasoning") or ""
+
+                        # Extract <think>...</think> from content (sometimes reasoning gets embedded)
+                        raw_reasoning = reasoning or ""
+                        if not raw_reasoning and content:
+                            match = re.match(r'^<think>[\s\S]*?</think>\s*', content)
+                            if match:
+                                raw_reasoning = match.group(0)
+                                content = content[len(match.group(0)):]
+
+                        # Strip <think>...</think> tags from reasoning so it's clean text
+                        reasoning_text = re.sub(r'^<think>[\s\S]*?</think>', '', raw_reasoning, flags=re.DOTALL).strip()
+
                         msg = {"role": "assistant", "content": content or ""}
-                        if reasoning:
-                            msg["reasoning_content"] = reasoning
+                        if reasoning_text:
+                            msg["reasoning_content"] = reasoning_text
                         if tool_calls:
                             msg["tool_calls"] = tool_calls
                         messages.append(msg)
 
                 elif item_type in ("tool_exec", "tool"):
+                    tool_call_id = item.get("tool_call_id", "") or ""
+                    print(f"[build_messages]   tool_exec: tool_call_id={repr(tool_call_id)}, content={repr((content or '')[:30])}")
                     messages.append({
                         "role": "tool",
-                        "tool_call_id": item.get("tool_call_id", ""),
+                        "tool_call_id": tool_call_id,
                         "content": content or ""
                     })
 
-        system_prompt = state.get("systemPrompt", "").strip()
+        # User's extra system prompt from frontend (default empty)
+        # This is MERGED into the base prompt built from tools/skills, not a replacement.
+        extra_system_prompt = state.get("systemPrompt", "").strip()
 
         # ── Build system prompt via prompt_builder ──────────────────────────────
         # Filter to only enabled tools from frontend state.
@@ -168,20 +195,25 @@ class PiAgent:
             if frontend_tool_map.get(name, {}).get("enabled", True)
         }
 
-        # ── Skill enabled state (frontend toggles + DEFAULT_SKILLS base) ─────────
-        # Build merged list before passing to prompt builder.
+        # ── Skill enabled state (frontend toggles + backend config merge) ─────────────
+        # Build merged list: enabled flag from frontend + config from backend yaml.
         frontend_skill_map = {s["id"]: s for s in state.get("skills", [])}
+        backend_skill_map = {s["id"]: s for s in prompt_builder._skills}
         enabled_skills = []
         for skill in DEFAULT_SKILLS:
             skill_id = skill.get("id", "")
             fe_skill = frontend_skill_map.get(skill_id, {})
+            backend_skill = backend_skill_map.get(skill_id, {})
             enabled = fe_skill.get("enabled", skill.get("enabled", True))
             skill_copy = dict(skill)  # copy so we don't mutate DEFAULT_SKILLS
             skill_copy["enabled"] = enabled
+            # Merge backend config (apiKey, apiBase etc.) if present
+            if "config" in backend_skill:
+                skill_copy["config"] = dict(backend_skill["config"])
             enabled_skills.append(skill_copy)
 
         prompt_sections = prompt_builder.build_system_prompt(
-            user_system_prompt=system_prompt,
+            user_system_prompt=extra_system_prompt,
             include_static=True,
             include_dynamic=True,
             enabled_tools=enabled_tools,
@@ -190,12 +222,6 @@ class PiAgent:
         if prompt_sections:
             system_content = "\n\n".join(prompt_sections)
             messages.insert(0, {"role": "system", "content": system_content})
-
-        # ── Skill injection ──────────────────────────────────────────────────
-        # Auto-inject always-on (userInvocable=False) skills into the message
-        # list as meta user messages. User-invocable skills are injected
-        # separately when a slash command is detected.
-        messages = inject_skill_into_messages(enabled_skills, messages, enabled_only=True)
 
         # ── Skill metadata (logged for observability) ───────────────────────
         skill_tools = get_skill_allowed_tools(enabled_skills)
@@ -250,11 +276,22 @@ class PiAgent:
         final_response = ""
 
         messages = self.build_messages_from_state(state)
-        messages.append({"role": "user", "content": user_input})
+        # NOTE: user message is already in state.tasks[].items → included via build_messages_from_state.
+        # Do NOT append it again here, or it will be duplicated.
+
+
+        print(f"[agent] debug={self.debug}, workspace_dir={self.workspace_dir}, task_id={task_id}")
+
+        if self.debug:
+            debug_path = Path(self.workspace_dir).parent.parent / "latest_context.json"
 
         try:
             while iteration < self.max_iterations:
                 iteration += 1
+
+                if self.debug:
+                    debug_path.write_text(json.dumps(messages, ensure_ascii=False, indent=2))
+                    print(f"[debug] iter={iteration} context written ({len(messages)} messages)")
 
                 if stop_event and stop_event.is_set():
                     if callback:
@@ -334,6 +371,18 @@ class PiAgent:
                     assistant_content = "".join(content_parts)
                     reasoning_content = "".join(reasoning_parts) if reasoning_parts else ""
 
+                    # Strip <think>...</think> from assistant_content (same logic as build_messages_from_state)
+                    raw_reasoning = reasoning_content
+                    if not raw_reasoning and assistant_content:
+                        match = re.match(r'^<think>[\s\S]*?</think>\s*', assistant_content)
+                        if match:
+                            raw_reasoning = match.group(0)
+                            assistant_content = assistant_content[len(match.group(0)):]
+                    reasoning_text = re.sub(r'^<think>[\s\S]*?</think>', '', raw_reasoning, flags=re.DOTALL).strip()
+                    if reasoning_text and not reasoning_content:
+                        reasoning_content = reasoning_text
+                    # Use reasoning_text (stripped) everywhere; reasoning_content is updated above if needed
+
                     tool_calls = [
                         {"id": info["id"], "type": "function",
                          "function": {"name": info["name"], "arguments": info["arguments"]}}
@@ -351,7 +400,7 @@ class PiAgent:
                     assistant_message = SimpleNamespace(
                         content=assistant_content,
                         tool_calls=tool_calls_objs if tool_calls_objs else None,
-                        reasoning_content=reasoning_content
+                        reasoning_content=reasoning_text
                     )
 
                 else:
@@ -371,7 +420,7 @@ class PiAgent:
                          "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
                         for tc in assistant_message.tool_calls
                     ]
-                    reasoning = getattr(assistant_message, 'reasoning_content', '') or ""
+                    reasoning = reasoning_text  # use stripped reasoning_text
 
                     messages.append({
                         "role": "assistant",
@@ -394,10 +443,12 @@ class PiAgent:
                             "function": {"name": tool_call.function.name, "arguments": tool_call.function.arguments}
                         })
 
+                        print(f"[agent] tool_exec result: tid={tool_call.id}, tool={tool_call.function.name}")
                         if use_stream:
                             await callback({
                                 "type": "tool_execution_result",
                                 "taskId": task_id,
+                                "tid": tool_call.id,
                                 "tool_name": tool_call.function.name,
                                 "result": result
                             })
@@ -413,7 +464,21 @@ class PiAgent:
                 else:
                     final_response = assistant_message.content or ""
                     reasoning = getattr(assistant_message, 'reasoning_content', '') or ""
-                    messages.append({"role": "assistant", "content": final_response, "reasoning_content": reasoning})
+
+                    # Strip <think>...</think> from content (same logic as build_messages_from_state)
+                    raw_reasoning = reasoning
+                    if not raw_reasoning and final_response:
+                        match = re.match(r'^<think>[\s\S]*?</think>\s*', final_response)
+                        if match:
+                            raw_reasoning = match.group(0)
+                            final_response = final_response[len(match.group(0)):]
+                    reasoning_text = re.sub(r'^<think>[\s\S]*?</think>', '', raw_reasoning, flags=re.DOTALL).strip()
+
+                    messages.append({"role": "assistant", "content": final_response, "reasoning_content": reasoning_text})
+
+                    if self.debug:
+                        debug_path.write_text(json.dumps(messages, ensure_ascii=False, indent=2))
+                        print(f"[debug] final context ({len(messages)} msgs)")
 
                     if use_stream:
                         await callback({"type": "done", "taskId": task_id, "final_content": final_response})

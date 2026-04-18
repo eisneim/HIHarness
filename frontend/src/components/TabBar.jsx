@@ -3,7 +3,7 @@ import { connect } from 'react-redux'
 import { selectTab } from '../actions/act.context.jsx'
 
 const TABS = [
-  { key: 'system', label: '系统' },
+  { key: 'system', label: '附加系统指令' },
   { key: 'tools', label: '工具' },
   { key: 'skills', label: '技能' },
   { key: 'mcps', label: 'MCP' },

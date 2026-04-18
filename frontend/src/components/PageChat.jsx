@@ -3,7 +3,7 @@ import { connect } from 'react-redux'
 import ColLeft from './ColLeft.jsx'
 import ColMiddle from './ColMiddle.jsx'
 import ColRight from './ColRight.jsx'
-import { resetTasks, updateTools, updateSkills, updateSystemPrompt } from '../actions/act.context.jsx'
+import { resetTasks, updateTools, updateSkills, updateBaseSystemPrompt } from '../actions/act.context.jsx'
 
 class PageChat extends React.Component {
   _fetchServerConfig = async () => {
@@ -27,7 +27,7 @@ class PageChat extends React.Component {
     }
     // 3. Reset tasks + update all config from server
     dispatch(resetTasks())
-    dispatch(updateSystemPrompt(serverConfig.systemPrompt))
+    dispatch(updateBaseSystemPrompt(serverConfig.systemPrompt))
     dispatch(updateTools(serverConfig.tools))
     dispatch(updateSkills(serverConfig.skills))
   }

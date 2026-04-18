@@ -71,6 +71,8 @@ def register_ws(app, ctx):
                     state = msg.get("state", {})
                     task_id = msg.get("taskId", "")
                     prompt = msg.get("prompt", "").strip()
+                    tasks_count = len(state.get("tasks", []))
+                    print(f"[ws] agent_chat: taskId={task_id}, prompt={repr(prompt)}, state.tasks count={tasks_count}")
 
                     if not prompt:
                         await manager.send(cid, {"type": "error", "error": "Prompt is empty"})
@@ -148,21 +150,13 @@ async def _handle_agent_chat(
                     "arg_chunk": data["arg_chunk"]
                 }
             })
-        elif t == "tool_execution_start":
-            await manager.send(client_id, {
-                "type": "WS_LLM_TOOL_EXEC",
-                "data": {
-                    "taskId": taskId,
-                    "name": data["tool_name"],
-                    "result": "",
-                    "status": "executing"
-                }
-            })
         elif t == "tool_execution_result":
+            print(f"[ws] tool_execution_result: tid={data.get('tid')}, tool={data['tool_name']}")
             await manager.send(client_id, {
                 "type": "WS_LLM_TOOL_EXEC",
                 "data": {
                     "taskId": taskId,
+                    "tid": data.get("tid"),
                     "name": data["tool_name"],
                     "result": data["result"],
                     "status": "done"

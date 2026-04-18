@@ -127,6 +127,7 @@ class WS {
           type: 'AGENT_TOOL_EXEC',
           payload: {
             taskId: data.taskId,
+            tid: data.tid,
             name: data.name,
             result: data.result,
             status: data.status

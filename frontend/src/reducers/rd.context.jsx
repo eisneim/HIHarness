@@ -66,6 +66,14 @@ export default function contextReducer(props = {}, action, spdpd, state) {
     }
 
     // ---- Config ----
+    // Sets the server-built base system prompt (read-only, from /api/config).
+    // Does NOT overwrite the user's editable extra prompt (state.context.systemPrompt).
+    case 'UPDATE_BASE_SYSTEM_PROMPT':
+      return update(props, {
+        baseSystemPrompt: { $set: payload.text }
+      })
+
+    // Sets the user's extra/additional system prompt (editable textarea).
     case 'UPDATE_SYSTEM_PROMPT':
       return update(props, {
         systemPrompt: { $set: payload.text }
@@ -143,6 +151,7 @@ export default function contextReducer(props = {}, action, spdpd, state) {
 
     // ---- Task ----
     case 'CREATE_TASK': {
+      console.log('[reducer] CREATE_TASK:', payload.userMessage, 'taskId:', payload.taskId)
       const userItem = {
         id: uuid(),
         type: 'user',
@@ -323,13 +332,42 @@ export default function contextReducer(props = {}, action, spdpd, state) {
       if (taskIdx < 0) return props
       const items = props.tasks[taskIdx].items
 
-      // Find last tool_call and add tool_exec after it
-      let insertIdx = items.length
+      // Find the most recent tool_call item by tid
+      let toolCallIdx = -1
       for (let i = items.length - 1; i >= 0; i--) {
-        if (items[i].type === 'tool_call') {
-          insertIdx = i + 1
+        if (items[i].type === 'tool_call' && items[i].tool_call_id === payload.tid) {
+          toolCallIdx = i
           break
         }
+      }
+
+      if (toolCallIdx >= 0) {
+        // Update the existing tool_call item with tool_calls and result
+        const toolCall = items[toolCallIdx]
+        const toolCallsArray = [{
+          id: payload.tid,
+          type: 'function',
+          function: { name: payload.name, arguments: toolCall.toolArgs || '' }
+        }]
+        return update(props, {
+          tasks: {
+            [taskIdx]: {
+              items: {
+                [toolCallIdx]: {
+                  status: { $set: payload.status === 'done' ? 'success' : 'error' },
+                  toolResult: { $set: payload.result },
+                  tool_calls: { $set: toolCallsArray }
+                }
+              }
+            }
+          }
+        })
+      }
+
+      // Fallback: no matching tool_call found — insert tool_exec after last tool_call
+      let insertIdx = items.length
+      for (let i = items.length - 1; i >= 0; i--) {
+        if (items[i].type === 'tool_call') { insertIdx = i + 1; break }
       }
 
       const newItem = {
@@ -341,25 +379,19 @@ export default function contextReducer(props = {}, action, spdpd, state) {
         toolName: payload.name,
         toolArgs: null,
         toolResult: payload.result,
-        status: payload.status === 'executing' ? 'pending' : payload.status === 'done' ? 'success' : 'error',
+        status: payload.status === 'done' ? 'success' : 'error',
         reasoning: null,
         tool_calls: null,
-        tool_call_id: items[insertIdx - 1]?.tool_call_id || null,
+        tool_call_id: payload.tid || null,
       }
 
-      // Also update the tool_call status
-      let updates = {
+      return update(props, {
         tasks: {
           [taskIdx]: {
             items: { $splice: [[insertIdx, 0, newItem]] }
           }
         }
-      }
-      if (insertIdx > 0 && items[insertIdx - 1]?.type === 'tool_call') {
-        updates.tasks[taskIdx].items[insertIdx - 1] = { status: { $set: 'success' } }
-      }
-
-      return update(props, updates)
+      })
     }
 
     case 'AGENT_DONE': {
@@ -369,23 +401,38 @@ export default function contextReducer(props = {}, action, spdpd, state) {
       const task = props.tasks[taskIdx]
       const hasStreamingContent = task.thinkingContent || task.assistantContent
 
-      // If streaming content accumulated, convert it to a permanent assistant item
-      // and clear the streaming fields.  StreamContent will hide because completed=true.
-      if (hasStreamingContent) {
-        const assistantItem = {
+      // Extract <think>...</think> tags into separate reasoning field
+      const stripReasoning = (text) => {
+        const END = '<think>'
+        const end = '</think>'
+        const si = text.indexOf(END)
+        const ei = text.indexOf(end)
+        if (si === 0 && ei > 0) {
+          return { reasoning: text.slice(END.length, ei).trim(), clean: text.slice(ei + end.length).trim() }
+        }
+        return { reasoning: null, clean: text }
+      }
+
+      const buildAssistantItem = (content) => {
+        const { reasoning, clean } = stripReasoning(content)
+        return {
           id: uuid(),
           type: 'assistant',
           role: 'assistant',
-          content: (task.assistantContent || '').trim(),
+          content: clean,
           enabled: true,
           toolName: null,
           toolArgs: null,
           toolResult: null,
           status: 'success',
-          reasoning: null,
+          reasoning: reasoning,
           tool_calls: null,
           tool_call_id: null,
         }
+      }
+
+      if (hasStreamingContent) {
+        const assistantItem = buildAssistantItem((task.assistantContent || '').trim())
         return update(props, {
           tasks: {
             [taskIdx]: {
@@ -400,20 +447,7 @@ export default function contextReducer(props = {}, action, spdpd, state) {
       }
 
       // Otherwise (tool calls were involved), add the final assistant item
-      const assistantItem = {
-        id: uuid(),
-        type: 'assistant',
-        role: 'assistant',
-        content: payload.text,
-        enabled: true,
-        toolName: null,
-        toolArgs: null,
-        toolResult: null,
-        status: 'success',
-        reasoning: null,
-        tool_calls: null,
-        tool_call_id: null,
-      }
+      const assistantItem = buildAssistantItem(payload.text || '')
       return update(props, {
         tasks: {
           [taskIdx]: {

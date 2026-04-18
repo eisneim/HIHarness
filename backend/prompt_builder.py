@@ -133,7 +133,13 @@ def _enabled_tools_section(tools: Dict[str, Any]) -> str:
 
 
 def _skills_section(skills: List[Dict]) -> str:
-    """List available skills (always-on and user-invocable)."""
+    """List available skills (always-on and user-invocable) by name only.
+
+    Skill CONTENT is NOT included here — skills are loaded dynamically on demand
+    (user-invocable via slash command, always-on when explicitly referenced).
+    This keeps the base system prompt lean; the model can request skill details
+    when needed.
+    """
     if not skills:
         return ""
 
@@ -143,7 +149,7 @@ def _skills_section(skills: List[Dict]) -> str:
     lines = ["# Skills", ""]
 
     if always_on:
-        lines.append("Always-active skills:")
+        lines.append("Always-active skills (available on demand):")
         for s in always_on:
             name = s.get("name", s.get("id", "?"))
             when = s.get("whenToUse", s.get("description", ""))
@@ -198,6 +204,20 @@ def _dynamic_section(tools: Dict[str, Any], skills: List[Dict]) -> str:
 
 
 # ── Main API ─────────────────────────────────────────────────────────────────
+
+def get_full_system_prompt(user_system_prompt: str = "") -> str:
+    """Build and return the complete system prompt as a single string.
+
+    Uses the module-level _tools, _skills, _mcp_servers set at startup.
+    This is what the backend actually sends to the LLM.
+    """
+    sections = build_system_prompt(
+        user_system_prompt=user_system_prompt,
+        include_static=True,
+        include_dynamic=True,
+    )
+    return "\n\n".join(sections)
+
 
 def build_system_prompt(
     user_system_prompt: str = "",

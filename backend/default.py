@@ -1,18 +1,13 @@
 """
 Default configuration for HiHarness.
-Frontend is the source of truth for systemPrompt / mcps.
+Frontend is the source of truth for extra system prompt / mcps.
 Backend is the source of truth for tools (Python native code) and skills (disk .md files).
 This file provides defaults used at startup and on Reset.
 """
 import logging
 from backend.skills import DEFAULT_SKILLS
 
-DEFAULT_SYSTEM_PROMPT = """You are a helpful coding assistant, built for HiHarness.
-You help users with software engineering tasks: reading code, writing files,
-editing existing code, running shell commands, searching files, and more.
-
-You can use tools to act on the user's behalf. All tool results are shown
-to you immediately. Think step by step before acting."""
+DEFAULT_EXTRA_SYSTEM_PROMPT = """向用户提问澄清问题时，请一个一个问，不要一次性抛出很多个问题"""
 
 logger = logging.getLogger("default")
 

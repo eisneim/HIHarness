@@ -64,6 +64,7 @@ class ChatInput extends React.Component {
 
   handleSend() {
     const text = this.state.value.trim()
+    console.log('[ChatInput] handleSend:', text)
     if (!text || this.props.disabled) return
 
     // Create new task in state
@@ -77,12 +78,14 @@ class ChatInput extends React.Component {
     if (!lastTask) return
 
     if (window.hiharness && window.hiharness.ws) {
+      console.log('[ChatInput] sending state.tasks count:', contextState.tasks.length, 'items:', contextState.tasks.map(t => ({ id: t.id, items: t.items.length })))
       window.hiharness.ws.send({
         type: 'agent_chat',
         taskId: lastTask.id,
         prompt: text,
         state: contextState
       })
+      console.log('[ChatInput] ws.send done')
     }
 
     this.props.dispatch(sendingSet(true))

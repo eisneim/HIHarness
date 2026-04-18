@@ -39,6 +39,15 @@ export function expandTask(taskId) {
 
 // ---- Config Actions ----
 
+// Server's built base system prompt (read-only, displayed in Col3)
+export function updateBaseSystemPrompt(text) {
+  return {
+    type: 'UPDATE_BASE_SYSTEM_PROMPT',
+    payload: { text }
+  }
+}
+
+// User's extra/additional system prompt (editable textarea)
 export function updateSystemPrompt(text) {
   return {
     type: 'UPDATE_SYSTEM_PROMPT',
@@ -112,6 +121,7 @@ export function updateMcp(mcpId, updates) {
 // ---- Task Actions ----
 
 export function createTask(userMessage) {
+  console.log('[action] createTask:', userMessage)
   const taskId = `task_${Date.now()}`
   return {
     type: 'CREATE_TASK',

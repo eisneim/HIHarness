@@ -8,7 +8,7 @@ priority: 90
 when_to_use: "When the user wants to generate images from text descriptions or edit existing images using AI"
 argument_hint: "--prompt '...' --output_file '...'"
 allowed_tools: [read, bash]
-user_invocable: true
+user_invocable: false
 context: inline
 config:
   properties:
@@ -35,9 +35,9 @@ config:
 - **本地化处理**：图片直接下载保存到指定路径，无需 webhook 服务
 
 ## 🔧 技术实现
-- 默认apiBase为 `https://grsai.dakka.com.cn`
-- 调用 grs-nano-banana REST API (`/v1/draw/nano-banana`)
-- 本地轮询任务状态 (`/v1/draw/result`)
+- apiBase默认取自 `config.apiBase`（配置于 config.yaml）
+- 调用 grs-nano-banana REST API (`{config.apiBase}/v1/draw/nano-banana`)
+- 本地轮询任务状态 (`{config.apiBase}/v1/draw/result`)
 - 参考图自动转 Base64 上传
 
 ## 📦 参数说明
@@ -57,7 +57,7 @@ config:
 
 ### 通过脚本调用
 ```bash
-python main.py --apiKey {your_api_key} --prompt "把参考图变成：studio ghibli style风格，全家福，春节气氛, 背景春节装饰；请尽量保持参考图人物脸部特征;" --output-file ./ref_ghibli_family-pro-2.png --ref-images ./ref2.jpg --model nano-banana
+python main.py --apiKey {config.apiKey} --apiBase {config.apiBase} --prompt "把参考图变成：studio ghibli style风格，全家福，春节气氛, 背景春节装饰；请尽量保持参考图人物脸部特征;" --output-file ./ref_ghibli_family-pro-2.png --ref-images ./ref2.jpg --model nano-banana
 ```
 
 ### 示例 1：基础文生图（快速模型）

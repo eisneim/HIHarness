@@ -5,20 +5,25 @@ import remarkGfm from 'remark-gfm'
 import { toggleTaskExpanded, toggleTaskEnabled, selectItem, expandTask } from '../actions/act.context.jsx'
 import ChatInput from './ChatInput.jsx'
 
-// Shared markdown component with eye-toggle
+// Shared markdown component with eye-toggle and optional reasoning block
 class MarkdownItem extends React.Component {
   constructor(props) {
     super(props)
-    this.state = { raw: false }
+    this.state = { raw: false, reasoningExpanded: false }
   }
 
   toggle = () => {
     this.setState(s => ({ raw: !s.raw }))
   }
 
+  toggleReasoning = (e) => {
+    e.stopPropagation()
+    this.setState(s => ({ reasoningExpanded: !s.reasoningExpanded }))
+  }
+
   render() {
-    const { content, icon, type } = this.props
-    const { raw } = this.state
+    const { content, reasoning, icon, type } = this.props
+    const { raw, reasoningExpanded } = this.state
 
     return (
       <div className={`chat-bubble chat-bubble--${type}`}>
@@ -27,11 +32,21 @@ class MarkdownItem extends React.Component {
           <span className="chat-bubble__role">
             {type === 'assistant' ? 'AI' : type === 'user' ? 'You' : type}
           </span>
+          {reasoning && (
+            <button className="chat-bubble__toggle" onClick={this.toggleReasoning} title={reasoningExpanded ? 'Hide thinking' : 'Show thinking'}>
+              💭 {reasoningExpanded ? '▲' : '▼'}
+            </button>
+          )}
           <button className="chat-bubble__toggle" onClick={this.toggle} title={raw ? 'Show rendered' : 'Show raw'}>
             {raw ? '👁‍🗨' : '📄'}
           </button>
         </div>
         <div className="chat-bubble__body">
+          {reasoning && reasoningExpanded && (
+            <div className="chat-bubble__reasoning">
+              <pre className="chat-bubble__reasoning-text">{reasoning}</pre>
+            </div>
+          )}
           {raw ? (
             <pre className="chat-bubble__raw">{content}</pre>
           ) : (
@@ -147,6 +162,7 @@ class ColLeft extends React.Component {
         <MarkdownItem
           key={item.id}
           content={item.content}
+          reasoning={item.reasoning}
           icon="🤖"
           type="assistant"
         />

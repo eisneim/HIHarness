@@ -18,7 +18,8 @@ const defaultState = {
     }
   },
   context: {
-    systemPrompt: "You are a helpful coding assistant.",
+    systemPrompt: "You are a helpful coding assistant.",  // user's extra/additional prompt (editable)
+    baseSystemPrompt: "",                                 // server-built base prompt (read-only, from /api/config)
     tools: [
       {
         id: "read",
@@ -144,7 +145,8 @@ class HiHarness {
         console.warn('Restore failed', e)
       }
     }
-    // Always sync server-side data (tools/skills) after restore
+    // Always sync server-side data (tools/skills) after restore.
+    // Also initialize systemPrompt to server's default extra prompt if localStorage is empty.
     this._initFromServer()
   }
 
@@ -156,8 +158,15 @@ class HiHarness {
       if (!cfg) return
       this.store.dispatch({ type: 'UPDATE_TOOLS', payload: { tools: cfg.tools } })
       this.store.dispatch({ type: 'UPDATE_SKILLS', payload: { skills: cfg.skills } })
-      // Always sync system prompt from server on load (base identity text)
-      this.store.dispatch({ type: 'UPDATE_SYSTEM_PROMPT', payload: { text: cfg.systemPrompt } })
+      // Sync server's complete built base prompt (read-only)
+      this.store.dispatch({ type: 'UPDATE_BASE_SYSTEM_PROMPT', payload: { text: cfg.systemPrompt } })
+      // Sync server's default extra prompt only if user hasn't customized it yet
+      // (old hardcoded default = "You are a helpful coding assistant.")
+      const current = this.store.getState().context.systemPrompt || ''
+      const isDefault = !current || current === 'You are a helpful coding assistant.'
+      if (isDefault && cfg.extraSystemPrompt !== undefined) {
+        this.store.dispatch({ type: 'UPDATE_SYSTEM_PROMPT', payload: { text: cfg.extraSystemPrompt } })
+      }
     })
   }
 

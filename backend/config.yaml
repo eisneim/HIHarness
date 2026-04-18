@@ -12,3 +12,9 @@ llm:
 agent:
   max_iterations: 30
   workspace_dir: ./workspace
+
+skills:
+  grs-nano-banana:
+    apiBase: "https://grsai.dakka.com.cn"
+    apiKeyEnv: "GRS_API_KEY"   # 从环境变量读取
+

@@ -310,6 +310,24 @@ $c-selected: #094771;
     margin: 0;
   }
 
+  &__reasoning {
+    background: rgba(255, 255, 255, 0.04);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    opacity: 0.7;
+  }
+
+  &__reasoning-text {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: $c-text-dim;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 0;
+  }
+
   // Markdown content
   &__md {
     font-size: 13px;
