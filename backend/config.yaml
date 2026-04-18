@@ -1,0 +1,14 @@
+llm:
+  # model: qwen3.5-plus
+  # api_base: https://dashscope.aliyuncs.com/compatible-mode/v1
+  # api_key_env: DASHSCOPE_API_KEY
+  # model: step-3.5-flash
+  # api_base: https://api.stepfun.com/v1
+  # api_key_env: STEP_API_KEY
+  model: MiniMax-M2.7
+  api_base: https://api.minimaxi.com/v1
+  api_key_env: MINIMAX_API_KEY
+
+agent:
+  max_iterations: 30
+  workspace_dir: ./workspace

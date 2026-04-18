@@ -1,0 +1,1111 @@
+// HiHarness - Dark Developer Theme
+// Color Palette
+$c-bg: #1e1e1e;
+$c-surface: #252526;
+$c-surface-2: #2d2d30;
+$c-border: #3c3c3c;
+$c-text: #d4d4d4;
+$c-text-dim: #808080;
+$c-accent: #4ec9b0;
+$c-user: #6a9955;
+$c-assistant: #dcdcaa;
+$c-tool: #569cd6;
+$c-tool-exec: #c586c0;
+$c-error: #f14c4c;
+$c-success: #4ec9b0;
+$c-warn: #cca700;
+$c-selected: #094771;
+
+// Layout
+.page-chat {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: $c-bg;
+  color: $c-text;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 13px;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 40px;
+    padding: 0 16px;
+    background: $c-surface;
+    border-bottom: 1px solid $c-border;
+    flex-shrink: 0;
+  }
+
+  &__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: $c-accent;
+  }
+
+  &__header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__ws-status {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 3px;
+
+    &--connected { background: $c-success; color: #000; }
+    &--disconnected { background: $c-error; color: #fff; }
+    &--connecting { background: $c-warn; color: #000; }
+  }
+
+  &__reset-btn {
+    font-size: 11px;
+    padding: 3px 10px;
+    background: $c-surface-2;
+    color: $c-text-dim;
+    border: 1px solid $c-border;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+
+    &:hover {
+      color: $c-error;
+      border-color: $c-error;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  &__footer {
+    border-top: 1px solid $c-border;
+    background: $c-surface;
+    flex-shrink: 0;
+  }
+}
+
+// Columns
+.col-left, .col-middle, .col-right {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.col-left {
+  width: 40%;
+  min-width: 320px;
+  border-right: 1px solid $c-border;
+  background: $c-surface;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    font-size: 11px;
+    color: $c-text-dim;
+    border-bottom: 1px solid $c-border;
+    flex-shrink: 0;
+  }
+
+  &__task-count {
+    background: $c-surface-2;
+    padding: 1px 6px;
+    border-radius: 8px;
+  }
+
+  &__body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  &__input {
+    flex-shrink: 0;
+    border-top: 1px solid $c-border;
+    background: $c-surface;
+  }
+
+  &__empty {
+    text-align: center;
+    color: $c-text-dim;
+    padding: 24px;
+    font-size: 12px;
+  }
+
+  &__task {
+    margin-bottom: 8px;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  &__task-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: $c-surface-2;
+    font-size: 11px;
+    color: $c-text-dim;
+  }
+
+  &__task-icon { font-size: 12px; }
+// Col Left - Chat bubbles
+.col-left {
+  &__task-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: $c-surface-2;
+    cursor: pointer;
+    font-size: 12px;
+    user-select: none;
+
+    &:hover { background: rgba(255,255,255,0.05); }
+  }
+
+  &__checkbox { width: 14px; height: 14px; cursor: pointer; accent-color: $c-accent; flex-shrink: 0; }
+  &__expand-icon { font-size: 8px; color: $c-text-dim; width: 12px; cursor: pointer; flex-shrink: 0; }
+  &__task-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  &__running-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: $c-accent;
+    flex-shrink: 0; animation: pulse-dot 1.2s ease-in-out infinite;
+  }
+  &__task-done { color: $c-success; font-size: 10px; }
+  &__disabled-badge { font-size: 10px; background: $c-error; color: #fff; padding: 1px 5px; border-radius: 3px; }
+
+  &__task--running &__task-header { border-left: 2px solid $c-accent; padding-left: 8px; }
+
+  &__task-stream {
+    padding: 8px;
+    border-bottom: 1px solid $c-border;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__thinking {
+    background: rgba($c-assistant, 0.08);
+    border: 1px solid rgba($c-assistant, 0.2);
+    border-radius: 4px;
+    padding: 8px;
+  }
+
+  &__thinking-label {
+    display: block;
+    font-size: 10px;
+    color: $c-assistant;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  &__thinking-text {
+    font-size: 11px;
+    color: $c-text-dim;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 0;
+    font-family: inherit;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+
+  &__task-items {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 8px;
+  }
+}
+
+// Chat Bubble (shared between ColLeft and TaskPanel)
+.chat-bubble {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid $c-border;
+  background: $c-surface-2;
+  transition: border-color 0.15s;
+
+  &--user { border-left: 3px solid $c-user; }
+  &--assistant { border-left: 3px solid $c-assistant; }
+  &--tool-call { border-left: 3px solid $c-tool; }
+  &--tool-result { border-left: 3px solid $c-tool-exec; }
+  &--error { border-left: 3px solid $c-error; background: rgba($c-error, 0.05); }
+  &--selected { border-color: $c-accent; }
+  &--disabled { opacity: 0.5; }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: rgba(0,0,0,0.15);
+    font-size: 11px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+
+  &__icon { font-size: 11px; flex-shrink: 0; }
+  &__role { flex: 1; color: $c-text-dim; font-weight: 500; }
+  &__toggle {
+    background: none; border: none; cursor: pointer; font-size: 12px;
+    padding: 2px 6px; border-radius: 3px; color: $c-text-dim;
+    &:hover { background: rgba(255,255,255,0.1); color: $c-text; }
+  }
+
+  &__status {
+    font-size: 10px;
+    &--calling { color: $c-accent; animation: spin 0.8s linear infinite; }
+    &--error { color: $c-error; }
+  }
+
+  &__expand-hint {
+    font-size: 8px;
+    color: $c-text-dim;
+    margin-left: auto;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  &__summary {
+    font-size: 11px;
+    color: $c-text-dim;
+    font-family: 'JetBrains Mono', monospace;
+    cursor: pointer;
+    &:hover { color: $c-text; }
+  }
+
+  &__body {
+    padding: 8px 10px;
+    max-height: 400px;
+    overflow-y: auto;
+
+    &--compact {
+      padding: 6px 10px;
+      max-height: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      &:hover .chat-bubble__summary { color: $c-text; }
+    }
+  }
+
+  &__raw {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: $c-text;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 0;
+  }
+
+  // Markdown content
+  &__md {
+    font-size: 13px;
+    color: $c-text;
+    line-height: 1.6;
+
+    p { margin: 0 0 8px; &:last-child { margin-bottom: 0; } }
+    p:first-child { margin-top: 0; }
+
+    h1, h2, h3, h4 { color: $c-accent; margin: 12px 0 6px; }
+    h1 { font-size: 16px; } h2 { font-size: 14px; } h3 { font-size: 13px; }
+
+    code {
+      background: rgba($c-tool, 0.15);
+      color: $c-tool;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    pre {
+      background: $c-bg;
+      border: 1px solid $c-border;
+      border-radius: 4px;
+      padding: 10px;
+      overflow-x: auto;
+      margin: 8px 0;
+
+      code {
+        background: none;
+        color: $c-text;
+        padding: 0;
+        font-size: 12px;
+      }
+    }
+
+    ul, ol { padding-left: 20px; margin: 4px 0; }
+    li { margin: 2px 0; }
+
+    blockquote {
+      border-left: 3px solid $c-border;
+      margin: 8px 0;
+      padding: 4px 12px;
+      color: $c-text-dim;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin: 8px 0;
+    }
+    th, td {
+      border: 1px solid $c-border;
+      padding: 4px 8px;
+      text-align: left;
+    }
+    th { background: rgba($c-accent, 0.1); color: $c-accent; }
+
+    a { color: $c-accent; }
+    strong { color: $c-text; }
+    em { color: $c-text-dim; }
+    hr { border: none; border-top: 1px solid $c-border; margin: 12px 0; }
+  }
+}
+
+  &__task-items {
+    padding: 4px 0;
+  }
+
+  &__item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 4px 8px 4px 12px;
+    cursor: pointer;
+    font-size: 12px;
+    border-left: 2px solid transparent;
+
+    &:hover { background: rgba(255,255,255,0.04); }
+
+    &--selected {
+      background: $c-selected;
+      border-left-color: $c-accent;
+    }
+
+    &--user .col-left__item-icon { color: $c-user; }
+    &--assistant .col-left__item-icon { color: $c-assistant; }
+    &--tool_call .col-left__item-icon { color: $c-tool; }
+    &--tool_exec .col-left__item-icon { color: $c-tool-exec; }
+    &--error { border-left-color: $c-error; }
+
+    &--success { border-left-color: $c-success; }
+    &--error { border-left-color: $c-error; }
+  }
+
+  &__item-icon { font-size: 11px; flex-shrink: 0; }
+  &__item-preview { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+// Task item (for chat list)
+.task-item {
+  margin-bottom: 8px;
+  border: 1px solid $c-border;
+  border-radius: 6px;
+  overflow: hidden;
+  background: $c-surface-2;
+  transition: border-color 0.15s;
+
+  &--disabled { opacity: 0.5; }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    background: rgba(0,0,0,0.2);
+    cursor: pointer;
+    font-size: 12px;
+    user-select: none;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+
+    &:hover { background: rgba(255,255,255,0.05); }
+
+    input[type="checkbox"] {
+      width: 13px; height: 13px; cursor: pointer; accent-color: $c-accent; flex-shrink: 0;
+    }
+  }
+
+  &__expand { font-size: 8px; color: $c-text-dim; width: 12px; flex-shrink: 0; }
+
+  &__title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: $c-text;
+    font-weight: 500;
+  }
+
+  &__running-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: $c-accent;
+    flex-shrink: 0; animation: pulse-dot 1.2s ease-in-out infinite;
+  }
+
+  &__done-badge { color: $c-success; font-size: 11px; flex-shrink: 0; }
+
+  &__body {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+// Stream content (inline thinking + assistant during run)
+.stream-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba($c-border, 0.5);
+  margin-bottom: 4px;
+
+  &__thinking {
+    background: rgba($c-assistant, 0.08);
+    border: 1px solid rgba($c-assistant, 0.2);
+    border-radius: 4px;
+    padding: 8px;
+  }
+
+  &__label {
+    display: block;
+    font-size: 10px;
+    color: $c-text-dim;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  &__text {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: rgba($c-assistant, 0.8);
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 0;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  &__assistant { }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.col-middle {
+  width: 30%;
+  min-width: 280px;
+  border-right: 1px solid $c-border;
+  background: $c-surface;
+
+  &__top {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    max-height: 300px;
+  }
+
+  &__divider {
+    height: 1px;
+    background: $c-border;
+  }
+
+  &__bottom {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.col-right {
+  width: 30%;
+  min-width: 280px;
+  background: $c-surface;
+}
+
+// Tab Bar
+.tab-bar {
+  flex-shrink: 0;
+  display: flex;
+  background: $c-surface-2;
+  border-bottom: 1px solid $c-border;
+
+  &__tab {
+    padding: 8px 16px;
+    background: none;
+    border: none;
+    color: $c-text-dim;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+
+    &:hover { color: $c-text; }
+    &--active {
+      color: $c-accent;
+      border-bottom-color: $c-accent;
+    }
+  }
+}
+
+// Task Panel
+.task-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    font-size: 11px;
+    color: $c-text-dim;
+    border-bottom: 1px solid $c-border;
+    flex-shrink: 0;
+  }
+
+  &__count {
+    background: $c-surface-2;
+    padding: 1px 6px;
+    border-radius: 8px;
+  }
+
+  &__body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  &__empty {
+    text-align: center;
+    color: $c-text-dim;
+    padding: 24px;
+    font-size: 12px;
+  }
+
+  &__task {
+    margin-bottom: 6px;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  &__task-header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    background: $c-surface-2;
+    cursor: pointer;
+    font-size: 12px;
+    user-select: none;
+
+    &:hover { background: rgba(255,255,255,0.05); }
+    &--expanded { border-bottom: 1px solid $c-border; }
+  }
+
+  &__expand-icon { font-size: 8px; color: $c-text-dim; width: 12px; }
+  &__task-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__task-count {
+    font-size: 10px;
+    color: $c-text-dim;
+    background: $c-surface;
+    padding: 0 5px;
+    border-radius: 6px;
+  }
+  &__done-badge { font-size: 10px; background: $c-success; color: #000; padding: 1px 5px; border-radius: 3px; }
+  &__error-badge { font-size: 10px; background: $c-error; color: #fff; padding: 1px 5px; border-radius: 3px; }
+  &__disabled-badge { font-size: 10px; background: $c-error; color: #fff; padding: 1px 5px; border-radius: 3px; }
+
+  &__running-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: $c-accent;
+    flex-shrink: 0;
+    animation: pulse-dot 1.2s ease-in-out infinite;
+  }
+
+  &__task--running &__task-header {
+    border-left: 2px solid $c-accent;
+  }
+
+  &__task-body .task-panel__item--error {
+    border-left: 2px solid $c-error;
+    background: rgba($c-error, 0.06);
+  }
+
+  &__task-body { padding: 4px 0; }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px 4px 16px;
+    cursor: pointer;
+    font-size: 12px;
+    border-left: 2px solid transparent;
+
+    &:hover { background: rgba(255,255,255,0.04); }
+    &--selected { background: $c-selected; border-left-color: $c-accent; }
+    &--disabled { opacity: 0.5; }
+    &--user .task-panel__item-icon { color: $c-user; }
+    &--assistant .task-panel__item-icon { color: $c-assistant; }
+    &--tool_call .task-panel__item-icon { color: $c-tool; }
+    &--tool_exec .task-panel__item-icon { color: $c-tool-exec; }
+    &--error { border-left-color: $c-error; }
+  }
+
+  &__checkbox {
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+    accent-color: $c-accent;
+    flex-shrink: 0;
+    &--task { width: 16px; height: 16px; }
+  }
+
+  &__item-icon { font-size: 11px; flex-shrink: 0; }
+
+  &__remove-btn {
+    margin-left: auto;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 12px;
+    opacity: 0;
+    padding: 2px 4px;
+    border-radius: 3px;
+    color: $c-text-dim;
+    flex-shrink: 0;
+    transition: opacity 0.15s;
+
+    &:hover {
+      opacity: 1 !important;
+      color: $c-error;
+      background: rgba($c-error, 0.15);
+    }
+  }
+
+  &__item:hover &__remove-btn { opacity: 1; }
+
+  &__status {
+    font-size: 10px;
+    width: 14px;
+    flex-shrink: 0;
+    &--success { color: $c-success; }
+    &--error { color: $c-error; }
+    &--pending { color: $c-warn; animation: spin 1s linear infinite; }
+    &--calling { color: $c-accent; animation: spin 0.8s linear infinite; }
+  }
+
+  &__item-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: $c-text-dim;
+    font-size: 11px;
+  }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+// Config List (Col 2 top area)
+.config-list {
+  flex: 1;
+  overflow-y: auto;
+
+  &__textarea-wrap {
+    padding: 12px;
+  }
+
+  &__hint {
+    font-size: 10px;
+    color: $c-text-dim;
+    margin-top: 6px;
+    text-align: right;
+  }
+
+  &__empty {
+    text-align: center;
+    color: $c-text-dim;
+    padding: 24px 12px;
+    font-size: 12px;
+  }
+
+  &__items {
+    padding: 4px;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 12px;
+    border-radius: 4px;
+    transition: background 0.1s;
+
+    &:hover { background: rgba(255,255,255,0.06); }
+    &--selected { background: $c-selected; border-left: 2px solid $c-accent; }
+    &--disabled { opacity: 0.5; }
+  }
+
+  &__item-icon { font-size: 12px; flex-shrink: 0; }
+  &__item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__badge { font-size: 9px; background: $c-error; color: #fff; padding: 1px 5px; border-radius: 3px; margin-left: auto; }
+}
+
+// Detail View - Tool enable/disable toggle
+.detail-view {
+  &__tool-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid $c-border;
+  }
+
+  &__tool-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: $c-accent;
+  }
+
+  &__toggle-btn {
+    padding: 4px 12px;
+    border-radius: 4px;
+    border: 1px solid;
+    font-size: 11px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s;
+
+    &--on {
+      background: rgba($c-success, 0.15);
+      border-color: $c-success;
+      color: $c-success;
+      &:hover { background: rgba($c-success, 0.25); }
+    }
+    &--off {
+      background: rgba($c-error, 0.1);
+      border-color: $c-error;
+      color: $c-error;
+      &:hover { background: rgba($c-error, 0.2); }
+    }
+  }
+
+  &__params {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__param {
+    background: $c-bg;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  &__param-name { color: $c-accent; font-weight: 600; margin-right: 6px; }
+  &__param-type { color: $c-tool; font-size: 10px; margin-right: 6px; }
+  &__param-required {
+    background: rgba($c-error, 0.2);
+    color: $c-error;
+    font-size: 9px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    margin-right: 6px;
+  }
+  &__param-default { color: $c-text-dim; font-size: 10px; }
+  &__param-desc { color: $c-text-dim; margin-top: 3px; font-size: 10px; line-height: 1.4; }
+}
+.detail-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+
+  &__header {
+    padding: 8px 12px;
+    font-size: 11px;
+    color: $c-text-dim;
+    border-bottom: 1px solid $c-border;
+    flex-shrink: 0;
+  }
+
+  &__body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+  }
+
+  &__section {
+    margin-bottom: 16px;
+  }
+
+  &__section-title {
+    font-size: 11px;
+    color: $c-accent;
+    margin-bottom: 8px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  &__textarea {
+    width: 100%;
+    background: $c-bg;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    color: $c-text;
+    font-family: inherit;
+    font-size: 12px;
+    padding: 8px;
+    resize: vertical;
+    outline: none;
+
+    &:focus { border-color: $c-accent; }
+    &--system { min-height: 120px; }
+  }
+
+  &__field {
+    margin-bottom: 10px;
+  }
+
+  &__label {
+    display: block;
+    font-size: 10px;
+    color: $c-text-dim;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  &__value {
+    font-size: 12px;
+    color: $c-text;
+    word-break: break-all;
+    &--mono { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+    &--status { display: inline-block; padding: 2px 8px; border-radius: 3px; }
+    &--status-success { background: rgba($c-success, 0.2); color: $c-success; }
+    &--status-error { background: rgba($c-error, 0.2); color: $c-error; }
+    &--status-pending { background: rgba($c-warn, 0.2); color: $c-warn; }
+  }
+
+  &__code {
+    background: $c-bg;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    padding: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: $c-text;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 0;
+
+    &--scrollable {
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    &--think { color: $c-assistant; }
+  }
+
+  &__empty {
+    text-align: center;
+    color: $c-text-dim;
+    padding: 32px;
+    font-size: 12px;
+  }
+
+  &__split {
+    display: flex;
+    gap: 12px;
+    height: 100%;
+  }
+
+  &__list {
+    width: 160px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    padding: 4px;
+  }
+
+  &__list-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    cursor: pointer;
+    font-size: 12px;
+    border-radius: 3px;
+    &:hover { background: rgba(255,255,255,0.06); }
+    &--selected { background: $c-selected; }
+    &--disabled { opacity: 0.5; }
+  }
+
+  &__list-icon { font-size: 11px; }
+  &__badge { font-size: 9px; background: $c-error; color: #fff; padding: 1px 4px; border-radius: 3px; margin-left: auto; }
+
+  &__preview {
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  &__card {
+    background: $c-bg;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    padding: 8px;
+    margin-bottom: 8px;
+  }
+
+  &__card-title {
+    font-size: 12px;
+    color: $c-accent;
+    margin-bottom: 6px;
+  }
+
+  &__tool-tag {
+    display: inline-block;
+    background: rgba($c-tool, 0.15);
+    color: $c-tool;
+    border: 1px solid rgba($c-tool, 0.3);
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    margin-right: 4px;
+    margin-bottom: 3px;
+  }
+
+  &__badge {
+    display: inline-block;
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    &--ok { background: rgba($c-success, 0.15); color: $c-success; border: 1px solid rgba($c-success, 0.3); }
+    &--warn { background: rgba($c-warn, 0.15); color: $c-warn; border: 1px solid rgba($c-warn, 0.3); }
+    &--error { background: rgba($c-error, 0.15); color: $c-error; border: 1px solid rgba($c-error, 0.3); }
+  }
+}
+
+// Chat Input
+.chat-input {
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &__textarea {
+    width: 100%;
+    background: $c-bg;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    color: $c-text;
+    font-family: inherit;
+    font-size: 13px;
+    padding: 10px 12px;
+    resize: none;
+    outline: none;
+
+    &:focus { border-color: $c-accent; }
+    &:disabled { opacity: 0.6; }
+    &::placeholder { color: $c-text-dim; }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__attach-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    color: $c-text-dim;
+    line-height: 1;
+    flex-shrink: 0;
+    transition: color 0.15s;
+
+    &:hover { color: $c-text; background: rgba(255,255,255,0.08); }
+  }
+
+  &__btn {
+    padding: 6px 20px;
+    border: none;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+
+    &:hover { opacity: 0.85; }
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    &--send {
+      background: $c-accent;
+      color: #000;
+      font-weight: 600;
+    }
+    &--stop {
+      background: $c-error;
+      color: #fff;
+    }
+  }
+
+  &__hint {
+    font-size: 11px;
+    color: $c-text-dim;
+    margin-left: auto;
+  }
+}
+
+// Scrollbar
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: $c-border; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: $c-text-dim; }

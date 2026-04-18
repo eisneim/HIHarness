@@ -1,0 +1,306 @@
+import React from 'react'
+import { connect } from 'react-redux'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { toggleTaskExpanded, toggleTaskEnabled, selectItem, expandTask } from '../actions/act.context.jsx'
+import ChatInput from './ChatInput.jsx'
+
+// Shared markdown component with eye-toggle
+class MarkdownItem extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = { raw: false }
+  }
+
+  toggle = () => {
+    this.setState(s => ({ raw: !s.raw }))
+  }
+
+  render() {
+    const { content, icon, type } = this.props
+    const { raw } = this.state
+
+    return (
+      <div className={`chat-bubble chat-bubble--${type}`}>
+        <div className="chat-bubble__header">
+          <span className="chat-bubble__icon">{icon}</span>
+          <span className="chat-bubble__role">
+            {type === 'assistant' ? 'AI' : type === 'user' ? 'You' : type}
+          </span>
+          <button className="chat-bubble__toggle" onClick={this.toggle} title={raw ? 'Show rendered' : 'Show raw'}>
+            {raw ? '👁‍🗨' : '📄'}
+          </button>
+        </div>
+        <div className="chat-bubble__body">
+          {raw ? (
+            <pre className="chat-bubble__raw">{content}</pre>
+          ) : (
+            <div className="chat-bubble__md">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+}
+
+// Inline streaming content for running tasks (only while task is in-progress)
+class StreamContent extends React.Component {
+  render() {
+    const { thinkingContent, assistantContent, completed } = this.props
+    // Only show while task is still running
+    if (completed) return null
+    if (!thinkingContent && !assistantContent) return null
+    return (
+      <div className="stream-content">
+        {thinkingContent && (
+          <div className="stream-content__thinking">
+            <span className="stream-content__label">Thinking...</span>
+            <pre className="stream-content__text">{thinkingContent}</pre>
+          </div>
+        )}
+        {assistantContent && (
+          <div className="stream-content__assistant">
+            <MarkdownItem content={assistantContent} icon="🤖" type="assistant" />
+          </div>
+        )}
+      </div>
+    )
+  }
+}
+
+class ColLeft extends React.Component {
+  componentDidUpdate(prevProps) {
+    for (const task of this.props.tasks) {
+      const prev = prevProps.tasks.find(t => t.id === task.id)
+      if (!prev) continue
+
+      // Auto-expand tasks when they start running
+      const wasRunning = !prev.completed && (prev.thinkingContent || prev.assistantContent)
+      const isRunning = !task.completed && (
+        task.thinkingContent || task.assistantContent ||
+        (task.items || []).some(i => i.type === 'tool_call' && i.status === 'calling')
+      )
+      if (isRunning && !wasRunning && !this.props.expandedTaskIds.includes(task.id)) {
+        this.props.dispatch(expandTask(task.id))
+      }
+
+      // When task completes, auto-select the last assistant item so it's expanded
+      if (task.completed && !prev.completed) {
+        const assistantItems = (task.items || []).filter(i => i.type === 'assistant')
+        if (assistantItems.length > 0) {
+          const lastAssistant = assistantItems[assistantItems.length - 1]
+          if (!this.props.selectedItemId || this.props.selectedItemId !== lastAssistant.id) {
+            this.props.dispatch(selectItem(lastAssistant.id))
+          }
+        }
+      }
+    }
+  }
+
+  handleItemClick = (itemId) => {
+    const { selectedItemId } = this.props
+    // Toggle: clicking selected item collapses it
+    if (selectedItemId === itemId) {
+      this.props.dispatch(selectItem(null))
+    } else {
+      this.props.dispatch(selectItem(itemId))
+    }
+  }
+
+  handleTaskToggle = (e, taskId) => {
+    e.stopPropagation()
+    this.props.dispatch(toggleTaskExpanded(taskId))
+  }
+
+  handleTaskCheckbox = (e, taskId) => {
+    e.stopPropagation()
+    this.props.dispatch(toggleTaskEnabled(taskId))
+  }
+
+  renderItem(item, taskId) {
+    const { selectedItemId } = this.props
+    const isSelected = selectedItemId === item.id
+    const type = item.type
+
+    if (type === 'user') {
+      return (
+        <div
+          key={item.id}
+          className={`chat-bubble chat-bubble--user ${isSelected ? 'chat-bubble--selected' : ''} ${!item.enabled ? 'chat-bubble--disabled' : ''}`}
+          onClick={() => this.handleItemClick(item.id)}
+        >
+          <div className="chat-bubble__header">
+            <span className="chat-bubble__icon">👤</span>
+            <span className="chat-bubble__role">You</span>
+          </div>
+          <div className="chat-bubble__body">
+            <div className="chat-bubble__raw">{item.content}</div>
+          </div>
+        </div>
+      )
+    }
+
+    if (type === 'assistant') {
+      return (
+        <MarkdownItem
+          key={item.id}
+          content={item.content}
+          icon="🤖"
+          type="assistant"
+        />
+      )
+    }
+
+    if (type === 'tool_call') {
+      const isExpanded = isSelected
+      const argsText = item.toolArgs || ''
+      // Collapsed: single line "toolName: first 60 chars..."
+      const summary = item.toolName + ': ' + (argsText.length > 60 ? argsText.slice(0, 60) + '…' : argsText)
+      return (
+        <div
+          key={item.id}
+          className={`chat-bubble chat-bubble--tool-call ${isSelected ? 'chat-bubble--selected' : ''} ${!item.enabled ? 'chat-bubble--disabled' : ''}`}
+        >
+          {isExpanded ? (
+            <>
+              <div className="chat-bubble__header">
+                <span className="chat-bubble__icon">🔧</span>
+                <span className="chat-bubble__role">{item.toolName || 'tool'}</span>
+                {item.status === 'calling' && (
+                  <span className="chat-bubble__status chat-bubble__status--calling">⟳</span>
+                )}
+                <span className="chat-bubble__expand-hint" onClick={() => this.handleItemClick(item.id)}>▲</span>
+              </div>
+              <div className="chat-bubble__body">
+                <pre className="chat-bubble__raw">{argsText}</pre>
+              </div>
+            </>
+          ) : (
+            <div className="chat-bubble__body chat-bubble__body--compact" onClick={() => this.handleItemClick(item.id)}>
+              <span className="chat-bubble__summary">{summary}</span>
+              <span className="chat-bubble__expand-hint">▼</span>
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    if (type === 'tool_exec') {
+      const isExpanded = isSelected
+      const resultText = item.content || item.toolResult || ''
+      const summary = item.toolName + ': ' + (resultText.length > 60 ? resultText.slice(0, 60) + '…' : resultText)
+      return (
+        <div
+          key={item.id}
+          className={`chat-bubble chat-bubble--tool-result ${isSelected ? 'chat-bubble--selected' : ''} ${!item.enabled ? 'chat-bubble--disabled' : ''}`}
+        >
+          {isExpanded ? (
+            <>
+              <div className="chat-bubble__header">
+                <span className="chat-bubble__icon">⚡</span>
+                <span className="chat-bubble__role">{item.toolName || 'result'}</span>
+                {item.status === 'error' && (
+                  <span className="chat-bubble__status chat-bubble__status--error">✗</span>
+                )}
+                <span className="chat-bubble__expand-hint" onClick={() => this.handleItemClick(item.id)}>▲</span>
+              </div>
+              <div className="chat-bubble__body">
+                <pre className="chat-bubble__raw">{resultText}</pre>
+              </div>
+            </>
+          ) : (
+            <div className="chat-bubble__body chat-bubble__body--compact" onClick={() => this.handleItemClick(item.id)}>
+              <span className="chat-bubble__summary">{summary}</span>
+              <span className="chat-bubble__expand-hint">▼</span>
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    if (type === 'error') {
+      return (
+        <div
+          key={item.id}
+          className={`chat-bubble chat-bubble--error ${isSelected ? 'chat-bubble--selected' : ''}`}
+          onClick={() => this.handleItemClick(item.id)}
+        >
+          <div className="chat-bubble__header">
+            <span className="chat-bubble__icon">❌</span>
+            <span className="chat-bubble__role">Error</span>
+          </div>
+          <div className="chat-bubble__body">
+            <div className="chat-bubble__raw">{item.content}</div>
+          </div>
+        </div>
+      )
+    }
+
+    return null
+  }
+
+  renderTask(task) {
+    const { expandedTaskIds } = this.props
+    const isExpanded = expandedTaskIds.includes(task.id)
+    const isRunning = !task.completed && (task.thinkingContent || task.assistantContent)
+
+    return (
+      <div key={task.id} className={`task-item ${!task.enabled ? 'task-item--disabled' : ''}`}>
+        <div className="task-item__header" onClick={e => this.handleTaskToggle(e, task.id)}>
+          <input
+            type="checkbox"
+            checked={task.enabled}
+            onChange={e => this.handleTaskCheckbox(e, task.id)}
+            title="Enable/disable task"
+          />
+          <span className="task-item__expand">{isExpanded ? '▼' : '▶'}</span>
+          <span className="task-item__title" title={task.title}>{task.title}</span>
+          {isRunning && <span className="task-item__running-dot" title="Running">●</span>}
+          {task.completed && <span className="task-item__done-badge" title="Completed">✓</span>}
+        </div>
+
+        {isExpanded && (
+          <div className="task-item__body">
+            {/* Completed items first: user → tool_calls → tool_exec → assistant */}
+            {(task.items || []).map(item => this.renderItem(item, task.id))}
+            {/* Streaming content at the bottom while task is still running */}
+            <StreamContent
+              thinkingContent={task.thinkingContent}
+              assistantContent={task.assistantContent}
+              completed={task.completed}
+            />
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  render() {
+    const { tasks } = this.props
+
+    return (
+      <div className="col-left">
+        <div className="col-left__body">
+          {tasks.length === 0 ? (
+            <div className="col-left__empty">
+              <span>No messages yet. Start a conversation below.</span>
+            </div>
+          ) : (
+            tasks.map(task => this.renderTask(task))
+          )}
+        </div>
+        <div className="col-left__input">
+          <ChatInput />
+        </div>
+      </div>
+    )
+  }
+}
+
+export default connect(state => ({
+  tasks: state.context.tasks,
+  expandedTaskIds: state.context.expandedTaskIds,
+  selectedItemId: state.context.selectedItemId,
+}))(ColLeft)
