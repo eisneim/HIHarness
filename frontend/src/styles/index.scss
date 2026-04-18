@@ -287,7 +287,7 @@ $c-selected: #094771;
 
   &__body {
     padding: 8px 10px;
-    max-height: 400px;
+    max-height: 800px;
     overflow-y: auto;
 
     &--compact {
@@ -729,6 +729,28 @@ $c-selected: #094771;
   }
 
   &__item:hover &__remove-btn { opacity: 1; }
+
+  &__task-header:hover &__remove-btn--task { opacity: 1; }
+
+  &__remove-btn--task {
+    margin-left: auto;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 12px;
+    opacity: 0;
+    padding: 2px 4px;
+    border-radius: 3px;
+    color: $c-text-dim;
+    flex-shrink: 0;
+    transition: opacity 0.15s;
+
+    &:hover {
+      opacity: 1 !important;
+      color: $c-error;
+      background: rgba($c-error, 0.15);
+    }
+  }
 
   &__status {
     font-size: 10px;

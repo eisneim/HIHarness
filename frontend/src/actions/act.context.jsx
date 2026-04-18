@@ -163,6 +163,13 @@ export function removeItem(taskId, itemId) {
   }
 }
 
+export function removeTask(taskId) {
+  return {
+    type: 'REMOVE_TASK',
+    payload: { taskId }
+  }
+}
+
 export function setTaskEnabled(taskId, enabled) {
   return {
     type: 'SET_TASK_ENABLED',

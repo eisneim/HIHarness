@@ -223,6 +223,14 @@ export default function contextReducer(props = {}, action, spdpd, state) {
       })
     }
 
+    case 'REMOVE_TASK': {
+      const taskIdx = props.tasks.findIndex(t => t.id === payload.taskId)
+      if (taskIdx < 0) return props
+      return update(props, {
+        tasks: { $splice: [[taskIdx, 1]] }
+      })
+    }
+
     case 'REMOVE_ITEM': {
       const taskIdx = props.tasks.findIndex(t => t.id === payload.taskId)
       if (taskIdx < 0) return props

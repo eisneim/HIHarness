@@ -1,7 +1,6 @@
 import React from 'react'
 import { connect } from 'react-redux'
-import { toggleTaskExpanded, toggleTaskEnabled, selectItem, selectConfig } from '../actions/act.context.jsx'
-import { removeItem } from '../actions/act.context.jsx'
+import { toggleTaskExpanded, toggleTaskEnabled, selectItem, selectConfig, removeItem, removeTask } from '../actions/act.context.jsx'
 
 class TaskPanel extends React.Component {
   handleTaskToggle(taskId) {
@@ -16,6 +15,11 @@ class TaskPanel extends React.Component {
   handleRemoveItem(e, taskId, itemId) {
     e.stopPropagation()
     this.props.dispatch(removeItem(taskId, itemId))
+  }
+
+  handleRemoveTask(e, taskId) {
+    e.stopPropagation()
+    this.props.dispatch(removeTask(taskId))
   }
 
   handleItemClick(itemId) {
@@ -111,6 +115,11 @@ class TaskPanel extends React.Component {
           {task.completed && !allItems.some(i => i.status === 'error') && <span className="task-panel__done-badge">done</span>}
           {allItems.some(i => i.status === 'error') && <span className="task-panel__error-badge">error</span>}
           {!allEnabled && <span className="task-panel__disabled-badge">off</span>}
+          <button
+            className="task-panel__remove-btn task-panel__remove-btn--task"
+            onClick={(e) => this.handleRemoveTask(e, task.id)}
+            title="删除 Task"
+          >🗑</button>
         </div>
 
         {isExpanded && (
