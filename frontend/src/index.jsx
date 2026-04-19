@@ -20,6 +20,9 @@ const defaultState = {
   context: {
     systemPrompt: "You are a helpful coding assistant.",  // user's extra/additional prompt (editable)
     baseSystemPrompt: "",                                 // server-built base prompt (read-only, from /api/config)
+    model: "",                                            // LLM model name
+    context_size: null,                                   // max tokens limit from server config
+    context_tokens: 0,                                    // estimated tokens in current context
     tools: [
       {
         id: "read",
@@ -158,6 +161,8 @@ class HiHarness {
       if (!cfg) return
       this.store.dispatch({ type: 'UPDATE_TOOLS', payload: { tools: cfg.tools } })
       this.store.dispatch({ type: 'UPDATE_SKILLS', payload: { skills: cfg.skills } })
+      this.store.dispatch({ type: 'UPDATE_MODEL', payload: { model: cfg.model || '' } })
+      this.store.dispatch({ type: 'UPDATE_CONTEXT_SIZE', payload: { context_size: cfg.context_size } })
       // Sync server's complete built base prompt (read-only)
       this.store.dispatch({ type: 'UPDATE_BASE_SYSTEM_PROMPT', payload: { text: cfg.systemPrompt } })
       // Sync server's default extra prompt only if user hasn't customized it yet

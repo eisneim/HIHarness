@@ -8,6 +8,7 @@ llm:
   model: MiniMax-M2.7
   api_base: https://api.minimaxi.com/v1
   api_key_env: MINIMAX_API_KEY
+  context_size: 204800
 
 agent:
   max_iterations: 30

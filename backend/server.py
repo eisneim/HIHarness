@@ -129,7 +129,7 @@ def create_app(debug: bool = False):
     api_base = llm_cfg.get('api_base', 'https://dashscope.aliyuncs.com/compatible-mode/v1')
     api_key_env = llm_cfg.get('api_key_env', 'DASHSCOPE_API_KEY')
     model = llm_cfg.get('model', 'qwen3.5-plus')
-    context_size = llm_cfg.get('context_size')
+    context_size = llm_cfg.get('context_size', 204800)
     print(f'[server] model={model}, api_base={api_base}, context_size={context_size}')
 
     # Load API key: env var first, then fallback to ~/.zshrc
@@ -166,6 +166,7 @@ def create_app(debug: bool = False):
         model=model,
         workspace_dir=workspace_dir,
         debug=debug,
+        context_size=context_size,
     )
     print(f"[server] agent debug={debug}, workspace={workspace_dir}")
 
@@ -225,6 +226,7 @@ def create_app(debug: bool = False):
         agent=agent,             # mutable: swapped on hot-reload
         workspace_dir=workspace_dir,
         mcp_servers=mcp_servers,
+        context_size=context_size,  # current max tokens limit
     )
 
     register_ws(app, ctx)
@@ -256,6 +258,8 @@ def create_app(debug: bool = False):
         return {
             "systemPrompt": prompt_builder.get_full_system_prompt(),
             "extraSystemPrompt": DEFAULT_EXTRA_SYSTEM_PROMPT,
+            "model": model,
+            "context_size": context_size,
             "tools": [
                 {
                     "id": name,
@@ -286,7 +290,7 @@ def create_app(debug: bool = False):
             "api_base": cd.get('llm', {}).get('api_base', ''),
             "api_key": uc.get('api_key', ''),          # empty = not overridden
             "model": cd.get('llm', {}).get('model', ''),
-            "context_size": cd.get('llm', {}).get('context_size'),
+            "context_size": cd.get('llm', {}).get('context_size', 204800),
             "workspace_dir": user_cfg.get('workspace_dir', '') or cd.get('agent', {}).get('workspace_dir', workspace_dir),
             "has_user_override": user_path.exists(),
         }
@@ -310,7 +314,8 @@ def create_app(debug: bool = False):
         new_workspace = body.get('workspace_dir', workspace_dir)
 
         new_client = openai.AsyncOpenAI(api_key=new_api_key, base_url=new_api_base)
-        new_agent = PiAgent(model_client=new_client, model=new_model, workspace_dir=new_workspace, debug=debug)
+        new_context_size = llm.get('context_size', 204800)
+        new_agent = PiAgent(model_client=new_client, model=new_model, workspace_dir=new_workspace, debug=debug, context_size=new_context_size)
         # Copy all registered tools from the old agent
         new_agent.tools.update(agent.tools)
         # Re-register MCP tools
@@ -325,6 +330,7 @@ def create_app(debug: bool = False):
         ctx.client = new_client
         ctx.agent = new_agent
         ctx.workspace_dir = new_workspace
+        ctx.context_size = llm.get('context_size', 204800)
 
         # Update prompt builder
         prompt_builder.setup(
@@ -335,7 +341,7 @@ def create_app(debug: bool = False):
             mcp_servers=DEFAULT_MCPS,
         )
 
-        return {"status": "ok", "workspace_dir": new_workspace}
+        return {"status": "ok", "workspace_dir": new_workspace, "model": new_model, "context_size": llm.get('context_size', 204800)}
 
     def _open_file_dialog_sync():
         """Uses osascript. Prompts: files only / folders only / cancel. Returns POSIX paths."""

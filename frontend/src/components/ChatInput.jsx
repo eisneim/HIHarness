@@ -121,6 +121,19 @@ class ChatInput extends React.Component {
         />
         <div className="chat-input__actions">
           <button className="chat-input__attach-btn" onClick={this.handlePywebviewDialog} title="附加文件">📎</button>
+          {this.props.context.context_size && (
+            <div className="chat-input__ctx-bar" title={`${this.props.context.context_tokens} / ${this.props.context.context_size} tokens`}>
+              <div className="chat-input__ctx-bar__track">
+                <div
+                  className="chat-input__ctx-bar__fill"
+                  style={{ width: `${Math.min(100, Math.round((this.props.context.context_tokens / this.props.context.context_size) * 100))}%` }}
+                />
+              </div>
+              <span className="chat-input__ctx-bar__label">
+                ctx {Math.min(100, Math.round((this.props.context.context_tokens / this.props.context.context_size) * 100))}%
+              </span>
+            </div>
+          )}
           <span style={{ flex: 1 }} />
           <span className="chat-input__hint">Cmd+Enter 发送</span>
           {disabled ? (

@@ -1374,3 +1374,35 @@ $c-selected: #094771;
   transition: color 0.15s, background 0.15s;
   &:hover { color: $c-accent; background: rgba(255,255,255,0.08); }
 }
+
+// ── Chat Input Context Bar ────────────────────────────────────────────────────
+.chat-input {
+  &__ctx-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  &__ctx-bar__track {
+    width: 100px;
+    height: 6px;
+    background: $c-surface-2;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  &__ctx-bar__fill {
+    height: 100%;
+    background: $c-accent;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+
+  &__ctx-bar__label {
+    font-size: 10px;
+    color: $c-text-dim;
+    white-space: nowrap;
+    font-family: 'JetBrains Mono', monospace;
+  }
+}

@@ -129,6 +129,7 @@ class PiAgent:
         max_iterations: int = 30,
         workspace_dir: Optional[str] = None,
         debug: bool = False,
+        context_size: int = 204800,
     ):
         self.model_client = model_client
         self.model = model
@@ -136,6 +137,7 @@ class PiAgent:
         self.Role = Role
         self.workspace_dir = workspace_dir or os.getcwd()
         self.debug = debug
+        self.context_size = context_size
 
         self.tools: Dict[str, Tool] = {
             "read": create_read_tool(),
@@ -156,6 +158,25 @@ class PiAgent:
         for name, tool in tools.items():
             if name not in self.tools:
                 self.tools[name] = tool
+
+    def _count_tokens(self, messages: List[Dict]) -> int:
+        """Rough token estimate: sum of all string field lengths divided by 4."""
+        total = 0
+        for msg in messages:
+            for val in msg.values():
+                if isinstance(val, str):
+                    total += len(val)
+                elif isinstance(val, list):
+                    for item in val:
+                        if isinstance(item, dict):
+                            for v in item.values():
+                                if isinstance(v, str):
+                                    total += len(v)
+                elif isinstance(val, dict):
+                    for v in val.values():
+                        if isinstance(v, str):
+                            total += len(v)
+        return total // 4
 
     def get_tool_spec(self, state: Optional[Dict] = None) -> List[Dict]:
         """
@@ -395,6 +416,19 @@ class PiAgent:
         messages = self.build_messages_from_state(state, callback=callback)
         # NOTE: user message is already in state.tasks[].items → included via build_messages_from_state.
         # Do NOT append it again here, or it will be duplicated.
+
+        # Count context tokens and send to frontend
+        context_tokens = self._count_tokens(messages)
+        context_limit = self.context_size
+        context_percent = min(100, int(context_tokens / context_limit * 100)) if context_limit > 0 else 0
+        if callback:
+            await callback({
+                "type": "context_size",
+                "taskId": task_id,
+                "tokens": context_tokens,
+                "limit": context_limit,
+                "percent": context_percent,
+            })
 
         active_skill_ids: List[str] = []
 

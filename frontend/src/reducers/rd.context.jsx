@@ -30,6 +30,22 @@ export default function contextReducer(props = {}, action, spdpd, state) {
         skills: { $set: payload.skills.map(s => ({ ...s, contentInjected: false })) }
       })
 
+    case 'UPDATE_MODEL':
+      return update(props, {
+        model: { $set: payload.model }
+      })
+
+    case 'UPDATE_CONTEXT_SIZE':
+      return update(props, {
+        context_size: { $set: payload.context_size }
+      })
+
+    case 'SET_CONTEXT_SIZE':
+      return update(props, {
+        context_tokens: { $set: payload.tokens },
+        context_size: { $set: payload.limit },
+      })
+
     case 'TOGGLE_SKILL_CONTENT_INJECTED': {
       const skillIdx = props.skills.findIndex(s => s.id === payload.skillId)
       if (skillIdx < 0) return props

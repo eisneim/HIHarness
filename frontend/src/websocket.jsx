@@ -190,6 +190,13 @@ class WS {
         })
         break
 
+      case 'WS_CONTEXT_SIZE':
+        this.store.dispatch({
+          type: 'SET_CONTEXT_SIZE',
+          payload: { tokens: data.tokens, limit: data.limit }
+        })
+        break
+
       default:
         console.log('Unknown WS message type:', type, data)
     }

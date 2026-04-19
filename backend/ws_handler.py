@@ -182,6 +182,16 @@ async def _handle_agent_chat(
                     "skillId": data.get("skillId"),
                 }
             })
+        elif t == "context_size":
+            await manager.send(client_id, {
+                "type": "WS_CONTEXT_SIZE",
+                "data": {
+                    "taskId": data.get("taskId"),
+                    "tokens": data.get("tokens"),
+                    "limit": data.get("limit"),
+                    "percent": data.get("percent"),
+                }
+            })
         elif t == "done":
             await manager.send(client_id, {
                 "type": "WS_LLM_DONE",

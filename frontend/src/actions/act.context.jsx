@@ -227,6 +227,27 @@ export function updateSkills(skills) {
   }
 }
 
+export function updateModel(model) {
+  return {
+    type: 'UPDATE_MODEL',
+    payload: { model }
+  }
+}
+
+export function updateContextSize(context_size) {
+  return {
+    type: 'UPDATE_CONTEXT_SIZE',
+    payload: { context_size }
+  }
+}
+
+export function setContextSize(tokens, limit) {
+  return {
+    type: 'SET_CONTEXT_SIZE',
+    payload: { tokens, limit }
+  }
+}
+
 export function agentStart(taskId) {
   return {
     type: 'AGENT_START',

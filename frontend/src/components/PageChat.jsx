@@ -4,7 +4,7 @@ import ColLeft from './ColLeft.jsx'
 import ColMiddle from './ColMiddle.jsx'
 import ColRight from './ColRight.jsx'
 import SettingsModal from './SettingsModal.jsx'
-import { resetTasks, updateTools, updateSkills, updateBaseSystemPrompt } from '../actions/act.context.jsx'
+import { resetTasks, updateTools, updateSkills, updateBaseSystemPrompt, updateModel, updateContextSize } from '../actions/act.context.jsx'
 
 class PageChat extends React.Component {
   constructor(props) {
@@ -75,6 +75,8 @@ class PageChat extends React.Component {
     dispatch(updateBaseSystemPrompt(serverConfig.systemPrompt))
     dispatch(updateTools(serverConfig.tools))
     dispatch(updateSkills(serverConfig.skills))
+    dispatch(updateModel(serverConfig.model || ''))
+    dispatch(updateContextSize(serverConfig.context_size))
   }
 
   render() {
