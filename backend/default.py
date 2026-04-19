@@ -7,7 +7,11 @@ This file provides defaults used at startup and on Reset.
 import logging
 from backend.skills import DEFAULT_SKILLS
 
-DEFAULT_EXTRA_SYSTEM_PROMPT = """向用户提问澄清问题时，请一个一个问，不要一次性抛出很多个问题"""
+DEFAULT_EXTRA_SYSTEM_PROMPT = """向用户提问澄清问题时，请一个一个问，不要一次性抛出很多个问题。
+当写入单个文件到workspace时，一定要加时间前缀（例如：2026-3-04_xxx.jpg）
+当写入多个文件时，先创建一个文件夹到workspace然后再写入文件，文件夹名称应该是这样格式：2026-5-01_task-name
+
+"""
 
 logger = logging.getLogger("default")
 

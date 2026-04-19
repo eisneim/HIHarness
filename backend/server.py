@@ -88,10 +88,9 @@ def _validate_config(cfg):
     else:
         raise HTTPException(400, 'api_base is required')
 
-    # api_key: non-empty
+    # api_key: only validate if provided (empty = keep current value)
     api_key = llm.get('api_key', '').strip()
-    if not api_key:
-        raise HTTPException(400, 'api_key is required')
+    # Skip validation when api_key is empty — save handler preserves the old value
 
     # model: non-empty
     model = llm.get('model', '').strip()
@@ -113,7 +112,9 @@ def _validate_config(cfg):
         raise HTTPException(400, f'workspace_dir does not exist or is not a directory: {ws}')
 
 
-def create_app(debug: bool = False):
+def create_app(debug: bool = None):
+    if debug is None:
+        debug = os.environ.get("HIHARNESS_DEBUG", "").lower() in ("1", "true", "yes")
     app = FastAPI(title="HiHarness")
     app.add_middleware(
         CORSMiddleware,
@@ -158,7 +159,7 @@ def create_app(debug: bool = False):
         base_url=api_base,
     )
 
-    workspace_dir = llm_cfg.get('workspace_dir', str(ROOT_PATH / 'workspace'))
+    workspace_dir = cd.get('workspace_dir', str(ROOT_PATH / 'workspace'))
     os.makedirs(workspace_dir, exist_ok=True)
     print(f'[server] workspace_dir={workspace_dir}')
 
@@ -199,7 +200,7 @@ def create_app(debug: bool = False):
         print(f"[server] MCP initialization failed (non-fatal): {e}")
 
     # ── Skill loader (bundled + user dir, hot-reloadable) ────────────────────
-    def reload_skills() -> list:
+    def reload_skills(ws_dir: str = workspace_dir) -> list:
         """Load all skills from bundled + user dirs, merge config, update prompt_builder."""
         all_skills = load_all_skills()
         skill_cfgs = cd.get("skills", {})
@@ -212,7 +213,7 @@ def create_app(debug: bool = False):
                 sc["config"] = dict(cfg)
             merged.append(sc)
         prompt_builder.setup(
-            workspace_dir=workspace_dir,
+            workspace_dir=ws_dir,
             model=model,
             tools={n: t for n, t in agent.tools.items()},
             skills=merged,
@@ -403,8 +404,22 @@ def create_app(debug: bool = False):
             "api_key": uc.get('api_key', ''),          # empty = not overridden
             "model": cd.get('llm', {}).get('model', ''),
             "context_size": cd.get('llm', {}).get('context_size', 204800),
-            "workspace_dir": user_cfg.get('workspace_dir', '') or cd.get('agent', {}).get('workspace_dir', workspace_dir),
+            "workspace_dir": user_cfg.get('workspace_dir', '') or cd.get('workspace_dir', workspace_dir),
             "has_user_override": user_path.exists(),
+        }
+
+    @app.get("/api/user_config")
+    async def get_user_config():
+        """Return current user config (api_key always masked)."""
+        user_path = _user_config_path()
+        user_cfg = yaml.safe_load(open(user_path)) if user_path.exists() else {}
+        uc = user_cfg.get('llm', {})
+        return {
+            "api_base": uc.get('api_base', ''),
+            "api_key": '',  # never expose the real key
+            "model": uc.get('model', ''),
+            "context_size": uc.get('context_size', ''),
+            "workspace_dir": user_cfg.get('workspace_dir', ''),
         }
 
     @app.post("/api/user_config")
@@ -412,21 +427,27 @@ def create_app(debug: bool = False):
         """Save user config + hot-reload LLM client and agent."""
         _validate_config(body)
 
-        # Persist
-        user_path = _user_config_path()
-        user_path.parent.mkdir(parents=True, exist_ok=True)
-        user_path.write_text(yaml.dump(body, allow_unicode=True, sort_keys=False))
+        # Read existing user config so empty fields (e.g. api_key) don't overwrite old values
+        existing = yaml.safe_load(open(user_path)) if user_path.exists() else {}
+        # Deep merge: body overwrites existing, but empty api_key preserves the old value
+        existing_llm = existing.get('llm', {})
+        new_llm = body.get('llm', {})
+        if not new_llm.get('api_key', '').strip():
+            # User left api_key blank → keep the existing one
+            new_llm['api_key'] = existing_llm.get('api_key', '')
+        existing = {**existing, **body, 'llm': {**existing_llm, **new_llm}}
+        user_path.write_text(yaml.dump(existing, allow_unicode=True, sort_keys=False))
         print(f'[server] user config saved to {user_path}')
 
-        # Hot-reload
-        llm = body.get('llm', {})
-        new_api_base = llm.get('api_base')
-        new_api_key = llm.get('api_key')
-        new_model = llm.get('model', model)
-        new_workspace = body.get('workspace_dir', workspace_dir)
+        # Hot-reload using merged config (existing) so api_key is correct
+        llm_new = existing.get('llm', {})
+        new_api_base = llm_new.get('api_base')
+        new_api_key = llm_new.get('api_key')
+        new_model = llm_new.get('model', model)
+        new_workspace = existing.get('workspace_dir', workspace_dir)
 
         new_client = openai.AsyncOpenAI(api_key=new_api_key, base_url=new_api_base)
-        new_context_size = llm.get('context_size', 204800)
+        new_context_size = llm_new.get('context_size', 204800)
         new_agent = PiAgent(model_client=new_client, model=new_model, workspace_dir=new_workspace, debug=debug, context_size=new_context_size)
         # Copy all registered tools from the old agent
         new_agent.tools.update(agent.tools)
@@ -442,12 +463,13 @@ def create_app(debug: bool = False):
         ctx.client = new_client
         ctx.agent = new_agent
         ctx.workspace_dir = new_workspace
-        ctx.context_size = llm.get('context_size', 204800)
+        ctx.context_size = llm_new.get('context_size', 204800)
 
         # Reload skills (bundled + user dirs) and update prompt builder
-        skills_with_config = reload_skills()
+        # Pass the new workspace so build_system_prompt uses the user's configured path
+        skills_with_config = reload_skills(new_workspace)
 
-        return {"status": "ok", "workspace_dir": new_workspace, "model": new_model, "context_size": llm.get('context_size', 204800)}
+        return {"status": "ok", "workspace_dir": new_workspace, "model": new_model, "context_size": llm_new.get('context_size', 204800)}
 
     def _open_file_dialog_sync():
         """Uses osascript. Prompts: files only / folders only / cancel. Returns POSIX paths."""
@@ -494,15 +516,13 @@ output
 
 
 def main():
-    parser = argparse.ArgumentParser(description="HiHarness Backend")
-    parser.add_argument("--debug", action="store_true", help="Write latest_context.json before each LLM call")
-    parser.add_argument("--port", type=int, default=8001)
-
-    import uvicorn
-    args = parser.parse_args()
-    print(f"[server] debug={args.debug}, port={args.port}")
-    app = create_app(debug=args.debug)
-    uvicorn.run(app, host="0.0.0.0", port=args.port)
+    import uvicorn, sys
+    # CLI flags override env var
+    debug = "--debug" in sys.argv or os.environ.get("HIHARNESS_DEBUG", "").lower() in ("1", "true", "yes")
+    port = int(os.environ.get("HIHARNESS_PORT", "8001"))
+    print(f"[server] debug={debug}, port={port}")
+    app = create_app(debug=debug)
+    uvicorn.run(app, host="0.0.0.0", port=port)
 
 
 if __name__ == "__main__":
