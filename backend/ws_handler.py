@@ -52,7 +52,8 @@ class ConnectionManager:
 
 def register_ws(app, ctx):
     manager = ctx.ws
-    agent = ctx.agent
+    # NOTE: ctx.agent is captured at startup. For hot-reload to work,
+    # always access via ctx.agent inside message handlers, not via closure.
 
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket, client_id: Optional[str] = Query(None)):
@@ -80,7 +81,7 @@ def register_ws(app, ctx):
 
                     stop_events[task_id] = asyncio.Event()
                     asyncio.create_task(
-                        _handle_agent_chat(cid, task_id, prompt, state, agent, manager, stop_events)
+                        _handle_agent_chat(cid, task_id, prompt, state, ctx, manager, stop_events)
                     )
 
                 elif msg_type == "agent_stop":
@@ -110,10 +111,12 @@ async def _handle_agent_chat(
     task_id: str,
     prompt: str,
     state: Dict,
-    agent,
+    ctx,
     manager: ConnectionManager,
     stop_events: Dict
 ):
+    # Always resolve agent from ctx to pick up hot-reload changes
+    agent = ctx.agent
     # Debug: save raw state sent from frontend for comparison with built context
     if getattr(agent, 'debug', False):
         import json, os

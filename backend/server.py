@@ -22,10 +22,11 @@ import argparse
 import asyncio
 import logging
 from argparse import Namespace
+from urllib.parse import urlparse
 
 import yaml
 import openai
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 
@@ -43,6 +44,74 @@ logging.basicConfig(
 )
 
 
+# ── XDG user config path ──────────────────────────────────────────────────────
+def _user_config_path():
+    xdg = os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')
+    return Path(xdg) / 'hiharness' / 'user_config.yaml'
+
+
+def _load_config():
+    """Load config.yaml, then overlay user_config.yaml if present."""
+    default_cfg_path = ROOT_PATH / 'config.yaml'
+    default_cfg = yaml.safe_load(open(default_cfg_path)) if default_cfg_path.exists() else {}
+
+    user_cfg_path = _user_config_path()
+    user_cfg = {}
+    if user_cfg_path.exists():
+        user_cfg = yaml.safe_load(open(user_cfg_path)) or {}
+        print(f'[server] loaded user config from {user_cfg_path}')
+    else:
+        print(f'[server] no user config at {user_cfg_path}, using defaults')
+
+    # Deep merge: user overrides default
+    merged = dict(default_cfg)
+    for section, values in user_cfg.items():
+        if isinstance(values, dict) and section in merged and isinstance(merged[section], dict):
+            merged[section] = {**merged[section], **values}
+        else:
+            merged[section] = values
+    return merged
+
+
+def _validate_config(cfg):
+    """Validate user-submitted config, raise HTTPException on error."""
+    llm = cfg.get('llm', {})
+    ws = cfg.get('workspace_dir', '').strip()
+
+    # api_base: valid URL
+    api_base = llm.get('api_base', '').strip()
+    if api_base:
+        parsed = urlparse(api_base)
+        if not parsed.scheme or not parsed.netloc:
+            raise HTTPException(400, f'Invalid api_base URL: {api_base}')
+    else:
+        raise HTTPException(400, 'api_base is required')
+
+    # api_key: non-empty
+    api_key = llm.get('api_key', '').strip()
+    if not api_key:
+        raise HTTPException(400, 'api_key is required')
+
+    # model: non-empty
+    model = llm.get('model', '').strip()
+    if not model:
+        raise HTTPException(400, 'model is required')
+
+    # context_size: positive integer
+    cs = llm.get('context_size')
+    if cs is not None:
+        try:
+            cs = int(cs)
+            if cs <= 0:
+                raise ValueError()
+        except (TypeError, ValueError):
+            raise HTTPException(400, f'context_size must be a positive integer, got: {llm.get("context_size")}')
+
+    # workspace_dir: must exist
+    if ws and not Path(ws).is_dir():
+        raise HTTPException(400, f'workspace_dir does not exist or is not a directory: {ws}')
+
+
 def create_app(debug: bool = False):
     app = FastAPI(title="HiHarness")
     app.add_middleware(
@@ -53,40 +122,44 @@ def create_app(debug: bool = False):
         allow_headers=["*"],
     )
 
-    config_path = ROOT_PATH / "config.yaml"
-    print(f"[server] config path: {config_path}, exists: {config_path.exists()}")
-    cd = yaml.safe_load(open(config_path)) if config_path.exists() else {}
-    print(f"[server] loaded config keys: {list(cd.keys())}")
+    # ── Config loading (default + user override) ─────────────────────────────────
+    cd = _load_config()
 
-    llm_cfg = cd.get("llm", {})
-    api_base = llm_cfg.get("api_base", "https://dashscope.aliyuncs.com/compatible-mode/v1")
-    api_key_env = llm_cfg.get("api_key_env", "DASHSCOPE_API_KEY")
-    model = llm_cfg.get("model", "qwen3.5-plus")
-    print(f"[server] model={model}, api_base={api_base}")
+    llm_cfg = cd.get('llm', {})
+    api_base = llm_cfg.get('api_base', 'https://dashscope.aliyuncs.com/compatible-mode/v1')
+    api_key_env = llm_cfg.get('api_key_env', 'DASHSCOPE_API_KEY')
+    model = llm_cfg.get('model', 'qwen3.5-plus')
+    context_size = llm_cfg.get('context_size')
+    print(f'[server] model={model}, api_base={api_base}, context_size={context_size}')
 
     # Load API key: env var first, then fallback to ~/.zshrc
     api_key = os.environ.get(api_key_env)
     if not api_key:
-        zshrc = Path.home() / ".zshrc"
+        zshrc = Path.home() / '.zshrc'
         if zshrc.exists():
             for line in zshrc.read_text().splitlines():
                 line = line.strip()
-                if line.startswith("export ") and api_key_env in line and "=" in line:
-                    api_key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                if line.startswith('export ') and api_key_env in line and '=' in line:
+                    api_key = line.split('=', 1)[1].strip().strip('"').strip("'")
                     break
         if not api_key:
-            print(f"[server] WARNING: {api_key_env} not found in env or ~/.zshrc, using placeholder")
-            api_key = "sk-dummy"
+            print(f'[server] WARNING: {api_key_env} not found in env or ~/.zshrc, using placeholder')
+            api_key = 'sk-dummy'
 
-    print(f"[server] API key loaded: {api_key[:8]}...")
+    # Override with user-provided key if present in config
+    if llm_cfg.get('api_key'):
+        api_key = llm_cfg['api_key']
+
+    print(f'[server] API key loaded: {api_key[:8]}...')
 
     client = openai.AsyncOpenAI(
         api_key=api_key,
         base_url=api_base,
     )
 
-    workspace_dir = str(ROOT_PATH / "workspace")
+    workspace_dir = llm_cfg.get('workspace_dir', str(ROOT_PATH / 'workspace'))
     os.makedirs(workspace_dir, exist_ok=True)
+    print(f'[server] workspace_dir={workspace_dir}')
 
     agent = PiAgent(
         model_client=client,
@@ -148,7 +221,8 @@ def create_app(debug: bool = False):
     ctx = Namespace(
         ROOT_PATH=ROOT_PATH,
         ws=ConnectionManager(),
-        agent=agent,
+        client=client,           # mutable: swapped on hot-reload
+        agent=agent,             # mutable: swapped on hot-reload
         workspace_dir=workspace_dir,
         mcp_servers=mcp_servers,
     )
@@ -201,6 +275,67 @@ def create_app(debug: bool = False):
             ],
             "mcps": DEFAULT_MCPS,
         }
+
+    @app.get("/api/user_config")
+    async def get_user_config():
+        """Return current effective config + whether each field has a user override."""
+        user_path = _user_config_path()
+        user_cfg = yaml.safe_load(open(user_path)) if user_path.exists() else {}
+        uc = user_cfg.get('llm', {})
+        return {
+            "api_base": cd.get('llm', {}).get('api_base', ''),
+            "api_key": uc.get('api_key', ''),          # empty = not overridden
+            "model": cd.get('llm', {}).get('model', ''),
+            "context_size": cd.get('llm', {}).get('context_size'),
+            "workspace_dir": user_cfg.get('workspace_dir', '') or cd.get('agent', {}).get('workspace_dir', workspace_dir),
+            "has_user_override": user_path.exists(),
+        }
+
+    @app.post("/api/user_config")
+    async def save_user_config(body: dict):
+        """Save user config + hot-reload LLM client and agent."""
+        _validate_config(body)
+
+        # Persist
+        user_path = _user_config_path()
+        user_path.parent.mkdir(parents=True, exist_ok=True)
+        user_path.write_text(yaml.dump(body, allow_unicode=True, sort_keys=False))
+        print(f'[server] user config saved to {user_path}')
+
+        # Hot-reload
+        llm = body.get('llm', {})
+        new_api_base = llm.get('api_base')
+        new_api_key = llm.get('api_key')
+        new_model = llm.get('model', model)
+        new_workspace = body.get('workspace_dir', workspace_dir)
+
+        new_client = openai.AsyncOpenAI(api_key=new_api_key, base_url=new_api_base)
+        new_agent = PiAgent(model_client=new_client, model=new_model, workspace_dir=new_workspace, debug=debug)
+        # Copy all registered tools from the old agent
+        new_agent.tools.update(agent.tools)
+        # Re-register MCP tools
+        for name, server in mcp_servers.items():
+            our_tools = {}
+            for mcp_tool in server.tools:
+                from backend.mcph.tools import mcp_tool_to_our_tool
+                tool = mcp_tool_to_our_tool(name, mcp_tool, server)
+                our_tools[tool.name] = tool
+            new_agent.register_mcp_tools(our_tools)
+
+        ctx.client = new_client
+        ctx.agent = new_agent
+        ctx.workspace_dir = new_workspace
+
+        # Update prompt builder
+        prompt_builder.setup(
+            workspace_dir=new_workspace,
+            model=new_model,
+            tools={n: t for n, t in new_agent.tools.items()},
+            skills=skills_with_config,
+            mcp_servers=DEFAULT_MCPS,
+        )
+
+        return {"status": "ok", "workspace_dir": new_workspace}
 
     def _open_file_dialog_sync():
         """Uses osascript. Prompts: files only / folders only / cancel. Returns POSIX paths."""

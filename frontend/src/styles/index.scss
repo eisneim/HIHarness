@@ -1201,3 +1201,176 @@ $c-selected: #094771;
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: $c-border; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: $c-text-dim; }
+
+// ── Modal ──────────────────────────────────────────────────────────────────────
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+.modal-box {
+  background: $c-surface;
+  border: 1px solid $c-border;
+  border-radius: 8px;
+  width: 480px;
+  max-width: 90vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid $c-border;
+    flex-shrink: 0;
+  }
+
+  &__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: $c-accent;
+  }
+
+  &__close {
+    background: none;
+    border: none;
+    color: $c-text-dim;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    line-height: 1;
+    &:hover { background: rgba(255,255,255,0.1); color: $c-text; }
+  }
+
+  &__body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+  }
+}
+
+// ── Settings Modal ───────────────────────────────────────────────────────────
+.settings-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  &__error {
+    background: rgba($c-error, 0.1);
+    border: 1px solid rgba($c-error, 0.3);
+    border-radius: 4px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: $c-error;
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__label {
+    font-size: 11px;
+    color: $c-text-dim;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  &__row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  &__input {
+    background: $c-bg;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    color: $c-text;
+    font-family: inherit;
+    font-size: 13px;
+    padding: 8px 10px;
+    outline: none;
+    width: 100%;
+    box-sizing: border-box;
+
+    &:focus { border-color: $c-accent; }
+    &--grow { flex: 1; }
+
+    &[type="number"] { font-family: 'JetBrains Mono', monospace; }
+  }
+
+  &__browse {
+    padding: 8px 14px;
+    background: $c-surface-2;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    color: $c-text;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    &:hover { border-color: $c-accent; color: $c-accent; }
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid $c-border;
+  }
+
+  &__cancel {
+    padding: 7px 20px;
+    background: transparent;
+    border: 1px solid $c-border;
+    border-radius: 4px;
+    color: $c-text-dim;
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    &:hover { color: $c-text; border-color: $c-text-dim; }
+  }
+
+  &__save {
+    padding: 7px 24px;
+    background: $c-accent;
+    border: none;
+    border-radius: 4px;
+    color: #000;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    &:hover { opacity: 0.85; }
+    &:disabled { opacity: 0.4; cursor: not-allowed; }
+  }
+}
+
+// ── Header settings button ────────────────────────────────────────────────────
+.page-chat__settings-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: $c-text-dim;
+  padding: 4px 6px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s, background 0.15s;
+  &:hover { color: $c-accent; background: rgba(255,255,255,0.08); }
+}
