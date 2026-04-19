@@ -90,6 +90,13 @@ export function removeSkill(skillId) {
   }
 }
 
+export function setSkills(skills) {
+  return {
+    type: 'SET_SKILLS',
+    payload: skills
+  }
+}
+
 export function toggleSkillEnabled(skillId) {
   return {
     type: 'TOGGLE_SKILL_ENABLED',

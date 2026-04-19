@@ -164,6 +164,11 @@ export default function contextReducer(props = {}, action, spdpd, state) {
         skills: { $set: props.skills.filter(s => s.id !== payload.skillId) }
       })
 
+    case 'SET_SKILLS':
+      return update(props, {
+        skills: { $set: payload.map(s => ({ ...s, contentInjected: false })) }
+      })
+
     case 'UPDATE_SKILL': {
       const idx = props.skills.findIndex(s => s.id === payload.skillId)
       if (idx < 0) return props
@@ -269,8 +274,14 @@ export default function contextReducer(props = {}, action, spdpd, state) {
     case 'REMOVE_TASK': {
       const taskIdx = props.tasks.findIndex(t => t.id === payload.taskId)
       if (taskIdx < 0) return props
+      const newTasks = props.tasks.filter(t => t.id !== payload.taskId)
+      // Clear selectedItemId if it pointed to an item in the removed task
+      const selectedItemId = newTasks.some(t => t.items.some(i => i.id === props.selectedItemId))
+        ? props.selectedItemId
+        : null
       return update(props, {
-        tasks: { $splice: [[taskIdx, 1]] }
+        tasks: { $set: newTasks },
+        selectedItemId: { $set: selectedItemId }
       })
     }
 
@@ -278,12 +289,15 @@ export default function contextReducer(props = {}, action, spdpd, state) {
       const taskIdx = props.tasks.findIndex(t => t.id === payload.taskId)
       if (taskIdx < 0) return props
       const newItems = props.tasks[taskIdx].items.filter(i => i.id !== payload.itemId)
+      // Clear selectedItemId if it pointed to the removed item
+      const selectedItemId = payload.itemId === props.selectedItemId ? null : props.selectedItemId
       return update(props, {
         tasks: {
           [taskIdx]: {
             items: { $set: newItems }
           }
-        }
+        },
+        selectedItemId: { $set: selectedItemId }
       })
     }
 
@@ -308,7 +322,6 @@ export default function contextReducer(props = {}, action, spdpd, state) {
     // ---- Agent Streaming ----
 
     case 'AGENT_START': {
-      // Agent started, set task as not completed
       return update(props, {
         tasks: {
           [props.tasks.findIndex(t => t.id === payload.taskId)]: {
@@ -316,7 +329,9 @@ export default function contextReducer(props = {}, action, spdpd, state) {
             thinkingContent: { $set: '' },
             assistantContent: { $set: '' }
           }
-        }
+        },
+        // Clear selectedItemId so DetailView doesn't show stale content from another task
+        selectedItemId: { $set: null }
       })
     }
 
@@ -513,10 +528,7 @@ export default function contextReducer(props = {}, action, spdpd, state) {
             }
           },
           selectedItemId: { $set: assistantItem.id },
-          skills: props.skills.map(s => ({
-            ...s,
-            contentInjected: activeIds.includes(s.id),
-          }))
+          skills: { $set: props.skills.map(s => ({ ...s, contentInjected: activeIds.includes(s.id) })) }
         })
       }
 
@@ -533,10 +545,7 @@ export default function contextReducer(props = {}, action, spdpd, state) {
         },
         selectedItemId: { $set: assistantItem.id },
         // Sync contentInjected: active → true, others → false
-        skills: props.skills.map(s => ({
-          ...s,
-          contentInjected: activeIds.includes(s.id),
-        }))
+        skills: { $set: props.skills.map(s => ({ ...s, contentInjected: activeIds.includes(s.id) })) }
       })
     }
 

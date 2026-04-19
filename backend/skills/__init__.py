@@ -30,6 +30,9 @@ import yaml
 
 SKILLS_DIR = Path(__file__).parent
 
+# Directory where user-uploaded skills live (~/.config/hiharness/skills/)
+USER_SKILLS_DIR = Path.home() / '.config' / 'hiharness' / 'skills'
+
 # ── Frontmatter helpers ────────────────────────────────────────────────────────
 
 def _normalize(text: str) -> str:
@@ -94,28 +97,30 @@ def _parse_params(meta: Dict[str, Any]) -> List[Dict[str, Any]]:
     return params
 
 
-def _derive_source(skill_file: Path) -> str:
+def _derive_source(skill_file: Path, base_dir: Path) -> str:
     """Derive the 'source' field from the skill file's location.
 
-    Structure:
+    Structure under base_dir:
       skills/<name>.md           → 'bundled'
       skills/<dir>/SKILL.md      → 'project'
+      user_skills/<name>.md      → 'user'
+      user_skills/<dir>/SKILL.md  → 'user'
     """
     try:
-        rel = skill_file.relative_to(SKILLS_DIR)
+        rel = skill_file.relative_to(base_dir)
     except ValueError:
         return 'bundled'
 
     # Top-level .md file → bundled skill
     if len(rel.parts) == 1 and rel.suffix == '.md':
         return 'bundled'
-    # Subdirectory form → project skill
-    return 'project'
+    # Any skill under user dir → user skill
+    return 'user'
 
 
 # ── Single file loader ────────────────────────────────────────────────────────
 
-def _load_skill_file(md_file: Path, skill_id: str) -> Dict[str, Any] | None:
+def _load_skill_file(md_file: Path, skill_id: str, source: str = "bundled") -> Dict[str, Any] | None:
     try:
         text = md_file.read_text(encoding='utf-8')
     except Exception as e:
@@ -153,43 +158,71 @@ def _load_skill_file(md_file: Path, skill_id: str) -> Dict[str, Any] | None:
         'agent': str(meta.get('agent', '')) or None,
         'paths': list(meta.get('paths', []) or []),
         'userInvocable': bool(meta['user_invocable']) if meta.get('user_invocable') is not None else True,
-        'source': _derive_source(md_file),
+        'source': source,
     }
 
 
 # ── Main loader ───────────────────────────────────────────────────────────────
 
-def load_skills() -> List[Dict[str, Any]]:
-    skills_map: Dict[str, Dict[str, Any]] = {}
+# Alias for backward compatibility
+BUNDLED_SKILLS_DIR = SKILLS_DIR
 
-    # 1. Subdirectory form: skills/<dir>/SKILL.md
-    for skill_dir in sorted(SKILLS_DIR.iterdir()):
-        if not skill_dir.is_dir() or skill_dir.name.startswith('_'):
-            continue
-        if skill_dir.name == '__pycache__':
+
+def _load_skills_from_dir(skills_dir: Path, source: str) -> Dict[str, Dict[str, Any]]:
+    """Scan a skill directory and return a map of skill_id → skill dict.
+    source: 'bundled' | 'user'
+    """
+    result: Dict[str, Dict[str, Any]] = {}
+
+    if not skills_dir.exists():
+        return result
+
+    # Subdirectory form: <dir>/SKILL.md
+    for skill_dir in sorted(skills_dir.iterdir()):
+        if not skill_dir.is_dir() or skill_dir.name.startswith('_') or skill_dir.name == '__pycache__':
             continue
         skill_md = skill_dir / 'SKILL.md'
         if not skill_md.exists():
             continue
-        skill = _load_skill_file(skill_md, skill_dir.name)
+        skill = _load_skill_file(skill_md, skill_dir.name, source=source)
         if skill:
-            skills_map[skill_dir.name] = skill
+            result[skill_dir.name] = skill
 
-    # 2. Flat form: skills/<name>.md
-    for md_file in sorted(SKILLS_DIR.glob("*.md")):
+    # Flat form: <name>.md
+    for md_file in sorted(skills_dir.glob("*.md")):
         skill_id = md_file.stem
-        if skill_id in skills_map:
+        if skill_id in result:
             continue
-        skill = _load_skill_file(md_file, skill_id)
+        skill = _load_skill_file(md_file, skill_id, source=source)
         if skill:
-            skills_map[skill_id] = skill
+            result[skill_id] = skill
 
-    # Sort by priority desc, then name asc
+    return result
+
+
+def load_all_skills() -> List[Dict[str, Any]]:
+    """Load all skills from both bundled and user directories.
+
+    User skills (USER_SKILLS_DIR) override bundled skills with the same id.
+    Results are sorted by priority desc, then name asc.
+    """
+    # Load bundled first, then overlay user skills (user wins on duplicate id)
+    skills_map: Dict[str, Dict[str, Any]] = {}
+
+    for sid, skill in _load_skills_from_dir(BUNDLED_SKILLS_DIR, 'bundled').items():
+        skills_map[sid] = skill
+
+    for sid, skill in _load_skills_from_dir(USER_SKILLS_DIR, 'user').items():
+        # Override bundled skill with same id; otherwise add as new
+        skills_map[sid] = skill
+
     skills = sorted(skills_map.values(), key=lambda s: (-s['priority'], s['name']))
-
-    print(f"[skills] loaded {len(skills)}: {[s['name'] for s in skills]}")
+    print(f"[skills] loaded {len(skills)} (bundled + user): {[s['name'] for s in skills]}")
     return skills
 
 
+# Backward-compatible alias
+load_skills = load_all_skills
+
 # Load at module import time
-DEFAULT_SKILLS = load_skills()
+DEFAULT_SKILLS = load_all_skills()

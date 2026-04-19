@@ -21,6 +21,23 @@ class ConfigList extends React.Component {
     this.props.dispatch(selectConfig(toolId))
   }
 
+  // ---- Skill Install ----
+  handleSkillInstall() {
+    const wsHost = import.meta.env.DEV ? 'http://localhost:8001' : ''
+    fetch(`${wsHost}/api/skills/pick-and-install`)
+      .then(r => r.json())
+      .then(data => {
+        if (data.status === 'ok' && data.skills) {
+          window.hiharness.store.dispatch({ type: 'SET_SKILLS', payload: data.skills })
+        } else if (data.status === 'cancelled') {
+          // User cancelled the dialog — nothing to do
+        } else {
+          console.error('[ConfigList] skill install failed:', data)
+        }
+      })
+      .catch(err => console.error('[ConfigList] skill install error:', err))
+  }
+
   // ---- Skill ----
   handleSkillClick(skillId) {
     this.props.dispatch(selectConfig(skillId))
@@ -83,8 +100,17 @@ class ConfigList extends React.Component {
     const { skills, selectedConfigId } = this.props
     return (
       <div className="config-list__items">
+        <div className="config-list__skills-header">
+          <button
+            className="config-list__install-btn"
+            onClick={this.handleSkillInstall.bind(this)}
+            title="从本地文件夹安装技能"
+          >
+            + 安装技能
+          </button>
+        </div>
         {skills.length === 0 && (
-          <div className="config-list__empty">暂无技能（由用户在 UI 中添加）</div>
+          <div className="config-list__empty">暂无技能（点击「安装技能」添加）</div>
         )}
         {skills.map(skill => (
           <div

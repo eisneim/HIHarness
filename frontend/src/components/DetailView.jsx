@@ -29,6 +29,13 @@ class DetailView extends React.Component {
   _getItem() {
     const { tasks, selectedItemId } = this.props
     for (const t of tasks) {
+      // Check streaming assistant content (selected while task is running)
+      if (selectedItemId === '__streaming__' && t.assistantContent) {
+        return {
+          item: { id: '__streaming__', type: 'assistant', content: t.assistantContent, reasoning: null },
+          taskId: t.id
+        }
+      }
       const found = t.items.find(i => i.id === selectedItemId)
       if (found) return { item: found, taskId: t.id }
     }

@@ -70,7 +70,7 @@ class MarkdownItem extends React.Component {
 // Inline streaming content for running tasks (only while task is in-progress)
 class StreamContent extends React.Component {
   render() {
-    const { thinkingContent, assistantContent, completed } = this.props
+    const { thinkingContent, assistantContent, completed, selectedItemId, onItemSelect } = this.props
     // Only show while task is still running
     if (completed) return null
     if (!thinkingContent && !assistantContent) return null
@@ -84,7 +84,13 @@ class StreamContent extends React.Component {
         )}
         {assistantContent && (
           <div className="stream-content__assistant">
-            <MarkdownItem content={assistantContent} icon="🤖" type="assistant" />
+            <MarkdownItem
+              content={assistantContent}
+              icon="🤖"
+              type="assistant"
+              isSelected={selectedItemId === '__streaming__'}
+              onSelect={onItemSelect ? () => onItemSelect('__streaming__') : undefined}
+            />
           </div>
         )}
       </div>
@@ -93,7 +99,14 @@ class StreamContent extends React.Component {
 }
 
 class ColLeft extends React.Component {
+  constructor(props) {
+    super(props)
+    this.bodyRef = React.createRef()
+  }
+
   componentDidUpdate(prevProps) {
+    let shouldScroll = false
+
     for (const task of this.props.tasks) {
       const prev = prevProps.tasks.find(t => t.id === task.id)
       if (!prev) continue
@@ -117,7 +130,17 @@ class ColLeft extends React.Component {
             this.props.dispatch(selectItem(lastAssistant.id))
           }
         }
+        shouldScroll = true
       }
+
+      // Also scroll when streaming content is actively growing
+      if (!task.completed && (task.assistantContent !== prev.assistantContent)) {
+        shouldScroll = true
+      }
+    }
+
+    if (shouldScroll && this.bodyRef.current) {
+      this.bodyRef.current.scrollTop = this.bodyRef.current.scrollHeight
     }
   }
 
@@ -295,6 +318,8 @@ class ColLeft extends React.Component {
               thinkingContent={task.thinkingContent}
               assistantContent={task.assistantContent}
               completed={task.completed}
+              selectedItemId={this.props.selectedItemId}
+              onItemSelect={(itemId) => this.handleItemClick(itemId)}
             />
           </div>
         )}
@@ -307,7 +332,7 @@ class ColLeft extends React.Component {
 
     return (
       <div className="col-left">
-        <div className="col-left__body">
+        <div className="col-left__body" ref={this.bodyRef}>
           {tasks.length === 0 ? (
             <div className="col-left__empty">
               <span>No messages yet. Start a conversation below.</span>

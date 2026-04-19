@@ -32,7 +32,8 @@ from fastapi.responses import HTMLResponse
 
 from backend.ws_handler import ConnectionManager, register_ws
 from backend.agent_core import PiAgent
-from backend.default import DEFAULT_EXTRA_SYSTEM_PROMPT, DEFAULT_SKILLS, DEFAULT_MCPS
+from backend.default import DEFAULT_EXTRA_SYSTEM_PROMPT, DEFAULT_SKILLS as _BUNDLED_DEFAULT_SKILLS, DEFAULT_MCPS
+from backend.skills import load_all_skills
 from backend import prompt_builder
 import concurrent.futures
 
@@ -197,27 +198,29 @@ def create_app(debug: bool = False):
     except Exception as e:
         print(f"[server] MCP initialization failed (non-fatal): {e}")
 
-    # Load skill configs from yaml and merge into skill dicts.
-    # Keys ending in "Env" are kept as-is (e.g. apiKeyEnv: "GRS_API_KEY").
-    # They are resolved at activate_skill call time in agent_core.py.
-    skill_cfgs: dict = cd.get("skills", {})
-    skills_with_config: list = []
-    for skill in DEFAULT_SKILLS:
-        skill_id = skill.get("id", "")
-        cfg = skill_cfgs.get(skill_id, {})
-        skill_copy = dict(skill)
-        if cfg:
-            skill_copy["config"] = dict(cfg)
-        skills_with_config.append(skill_copy)
+    # ── Skill loader (bundled + user dir, hot-reloadable) ────────────────────
+    def reload_skills() -> list:
+        """Load all skills from bundled + user dirs, merge config, update prompt_builder."""
+        all_skills = load_all_skills()
+        skill_cfgs = cd.get("skills", {})
+        merged = []
+        for skill in all_skills:
+            sid = skill.get("id", "")
+            cfg = skill_cfgs.get(sid, {})
+            sc = dict(skill)
+            if cfg:
+                sc["config"] = dict(cfg)
+            merged.append(sc)
+        prompt_builder.setup(
+            workspace_dir=workspace_dir,
+            model=model,
+            tools={n: t for n, t in agent.tools.items()},
+            skills=merged,
+            mcp_servers=DEFAULT_MCPS,
+        )
+        return merged
 
-    # ── Prompt builder setup ──────────────────────────────────────────────────
-    prompt_builder.setup(
-        workspace_dir=workspace_dir,
-        model=model,
-        tools={n: t for n, t in agent.tools.items()},
-        skills=skills_with_config,
-        mcp_servers=DEFAULT_MCPS,
-    )
+    skills_with_config = reload_skills()
 
     ctx = Namespace(
         ROOT_PATH=ROOT_PATH,
@@ -273,15 +276,124 @@ def create_app(debug: bool = False):
             "skills": [
                 {
                     **{k: v for k, v in s.items() if k != 'content'},
-                    **{"content": s.get("content", "")}  # include content for frontend to send back
+                    **{"content": s.get("content", "")}
                 }
-                for s in DEFAULT_SKILLS
+                for s in prompt_builder._skills
             ],
             "mcps": DEFAULT_MCPS,
         }
 
-    @app.get("/api/user_config")
-    async def get_user_config():
+    def _do_skill_install(source_path: Path) -> dict:
+        """Core logic: validate source, copy to USER_SKILLS_DIR, hot-reload, return skills list."""
+        import shutil
+        from backend.skills import USER_SKILLS_DIR, load_all_skills
+
+        source_path = source_path.resolve()
+        if not source_path.exists():
+            raise HTTPException(400, f"Source path does not exist: {source_path}")
+
+        if source_path.is_dir():
+            skill_id = source_path.name
+            skill_md = source_path / "SKILL.md"
+        elif source_path.is_file() and source_path.suffix == ".md":
+            skill_id = source_path.stem
+            skill_md = source_path
+        else:
+            raise HTTPException(400, "Source must be a directory containing SKILL.md or a .md file")
+
+        if source_path.is_dir() and not skill_md.exists():
+            raise HTTPException(400, f"Directory '{skill_id}' must contain a SKILL.md file")
+
+        dest_dir = USER_SKILLS_DIR / skill_id
+        USER_SKILLS_DIR.mkdir(parents=True, exist_ok=True)
+
+        if dest_dir.exists():
+            shutil.rmtree(dest_dir)
+
+        if source_path.is_dir():
+            shutil.copytree(source_path, dest_dir)
+        else:
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(skill_md, dest_dir / "SKILL.md")
+            for sibling in source_path.parent.iterdir():
+                if sibling.is_file() and sibling.name != skill_md.name:
+                    shutil.copy2(sibling, dest_dir / sibling.name)
+
+        print(f"[server] skill '{skill_id}' installed to {dest_dir}")
+
+        # Hot-reload
+        all_skills = load_all_skills()
+        skill_cfgs = cd.get("skills", {})
+        merged = []
+        for skill in all_skills:
+            sid = skill.get("id", "")
+            cfg = skill_cfgs.get(sid, {})
+            sc = dict(skill)
+            if cfg:
+                sc["config"] = dict(cfg)
+            merged.append(sc)
+        prompt_builder.setup(
+            workspace_dir=workspace_dir,
+            model=model,
+            tools={n: t for n, t in agent.tools.items()},
+            skills=merged,
+            mcp_servers=DEFAULT_MCPS,
+        )
+
+        return {
+            "status": "ok",
+            "skill_id": skill_id,
+            "skills": [
+                {**{k: v for k, v in s.items() if k != 'content'}, **{"content": s.get("content", "")}}
+                for s in prompt_builder._skills
+            ]
+        }
+
+    @app.get("/api/skills/pick-and-install")
+    async def pick_and_install_skill():
+        """Open a native macOS folder-picker via osascript, install the selected skill, hot-reload, return new list.
+
+        Returns: {"status": "ok", "skills": [...]}  or  {"status": "cancelled"}
+        """
+        import subprocess
+
+        script = 'choose folder with prompt "选择 Skill 文件夹（包含 SKILL.md）"'
+        try:
+            result = subprocess.run(
+                ['osascript', '-e', script],
+                capture_output=True, text=True, timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            return {"status": "cancelled"}
+
+        out = result.stdout.strip()
+        # 0 = success, -128 = user cancelled
+        if not out or result.returncode != 0:
+            return {"status": "cancelled"}
+
+        # osascript returns HFS paths like "Macintosh HD:Users:teli:work:my-skill:"
+        # Convert to POSIX: strip volume name, filter empty trailing segment, join with "/"
+        # e.g. "Macintosh HD:Users:teli:work:" → "/Users/teli/work"
+        if out.startswith('/'):
+            chosen = out  # Already POSIX
+        else:
+            parts = out.split(':')  # ["Macintosh HD", "Users", "teli", "work", ""]
+            chosen = '/' + '/'.join(p for p in parts[1:] if p)  # "/Users/teli/work"
+
+        return _do_skill_install(Path(chosen))
+
+    @app.post("/api/skills/install")
+    async def install_skill(body: dict):
+        """Copy a skill folder/file (given by absolute path) to USER_SKILLS_DIR and hot-reload.
+
+        Accepts: {"source_path": "/absolute/path/to/skill-folder-or-file"}
+        Returns: {"status": "ok", "skills": [...]}  — current full skills list for frontend sync
+        """
+        source_path_str = body.get("source_path", "")
+        if not source_path_str:
+            raise HTTPException(400, "source_path is required")
+        return _do_skill_install(Path(source_path_str))
+
         """Return current effective config + whether each field has a user override."""
         user_path = _user_config_path()
         user_cfg = yaml.safe_load(open(user_path)) if user_path.exists() else {}
@@ -332,14 +444,8 @@ def create_app(debug: bool = False):
         ctx.workspace_dir = new_workspace
         ctx.context_size = llm.get('context_size', 204800)
 
-        # Update prompt builder
-        prompt_builder.setup(
-            workspace_dir=new_workspace,
-            model=new_model,
-            tools={n: t for n, t in new_agent.tools.items()},
-            skills=skills_with_config,
-            mcp_servers=DEFAULT_MCPS,
-        )
+        # Reload skills (bundled + user dirs) and update prompt builder
+        skills_with_config = reload_skills()
 
         return {"status": "ok", "workspace_dir": new_workspace, "model": new_model, "context_size": llm.get('context_size', 204800)}
 

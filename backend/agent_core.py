@@ -335,13 +335,15 @@ class PiAgent:
         enabled_skills = []
         # Track which skill ids have contentInjected=true (frontend controls these)
         frontend_injected_ids = set()
-        for skill in DEFAULT_SKILLS:
+        # NOTE: iterate prompt_builder._skills (not DEFAULT_SKILLS) so newly installed
+        # user skills are included in the system prompt without a server restart.
+        for skill in prompt_builder._skills:
             skill_id = skill.get("id", "")
             fe_skill = frontend_skill_map.get(skill_id, {})
             backend_skill = backend_skill_map.get(skill_id, {})
             enabled = fe_skill.get("enabled", skill.get("enabled", True))
             content_injected = fe_skill.get("contentInjected", False)
-            skill_copy = dict(skill)  # copy so we don't mutate DEFAULT_SKILLS
+            skill_copy = dict(skill)  # shallow copy so we don't mutate prompt_builder._skills
             skill_copy["enabled"] = enabled
             # Track frontend-controlled injections (to skip in auto-inject and notify FE)
             if content_injected and enabled:
