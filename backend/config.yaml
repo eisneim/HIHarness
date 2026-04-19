@@ -17,4 +17,5 @@ skills:
   grs-nano-banana:
     apiBase: "https://grsai.dakka.com.cn"
     apiKeyEnv: "GRS_API"   # 从环境变量读取
-
+  mmx-image-gen:
+    apiKeyEnv: "MINIMAX_API_KEY" # 从环境变量读取

@@ -63,8 +63,15 @@ def _create_activate_skill_tool() -> Tool:
     it needs without hunting through files.
     """
     skill_map: Dict[str, Dict] = {s["id"]: s for s in DEFAULT_SKILLS}
+    # Per-instance (per PiAgent) set of already-activated skill IDs.
+    # Resets when the PiAgent instance is recreated (i.e. on server restart).
+    _activated_this_instance: set = set()
 
     def execute(skill_id: str) -> str:
+        # Skip returning full content if already activated in this instance
+        if skill_id in _activated_this_instance:
+            return f"[{skill_id}] already active — content is in the conversation above."
+
         skill = skill_map.get(skill_id)
         if not skill:
             available = ", ".join(sorted(skill_map.keys())) or "(none)"
@@ -73,6 +80,9 @@ def _create_activate_skill_tool() -> Tool:
         content = skill.get("content", "")
         if not content:
             return f"Error: Skill '{skill_id}' has no content."
+
+        # Mark as activated so subsequent calls return a short note
+        _activated_this_instance.add(skill_id)
 
         # Resolve *Env keys: apiKeyEnv → read env var name from value, store under stripped key
         # Example: {apiKeyEnv: "GRS_API_KEY"} → reads os.environ["GRS_API_KEY"], stores as {apiKey: "..."}
@@ -213,6 +223,8 @@ class PiAgent:
         """
         messages = []
         all_tasks = state.get("tasks", [])
+        # Track which skills have already been activated to deduplicate tool results
+        seen_activate_skill_ids: set = set()
         print(f"[build_messages] tasks count={len(all_tasks)}")
         for i, task in enumerate(all_tasks):
             print(f"[build_messages] task[{i}] id={task.get('id')} items={len(task.get('items', []))}")
@@ -258,11 +270,27 @@ class PiAgent:
 
                 elif item_type in ("tool_exec", "tool"):
                     tool_call_id = item.get("tool_call_id", "") or ""
-                    print(f"[build_messages]   tool_exec: tool_call_id={repr(tool_call_id)}, content={repr((content or '')[:30])}")
+                    tool_name = item.get("toolName", "") or ""
+                    content_str = content or ""
+                    # Deduplicate activate_skill results: only keep the first one per skill_id
+                    if tool_name == "activate_skill" or tool_call_id.startswith("activate_skill:"):
+                        skill_id_for_dedup = tool_call_id.replace("activate_skill:", "").split(":")[0]
+                        # Try to extract from toolArgs if present
+                        if not skill_id_for_dedup:
+                            try:
+                                args = json.loads(item.get("toolArgs", "{}"))
+                                skill_id_for_dedup = args.get("skill_id", "")
+                            except Exception:
+                                skill_id_for_dedup = ""
+                        if skill_id_for_dedup in seen_activate_skill_ids:
+                            print(f"[build_messages]   skip duplicate activate_skill:{skill_id_for_dedup} tool_exec")
+                            continue
+                        seen_activate_skill_ids.add(skill_id_for_dedup)
+                    print(f"[build_messages]   tool_exec: tool_call_id={repr(tool_call_id)}, content={repr(content_str[:30])}")
                     messages.append({
                         "role": "tool",
                         "tool_call_id": tool_call_id,
-                        "content": content or ""
+                        "content": content_str
                     })
 
         # User's extra system prompt from frontend (default empty)

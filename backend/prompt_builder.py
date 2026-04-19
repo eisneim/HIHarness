@@ -84,6 +84,9 @@ def _tool_guidelines(tools: Dict[str, Any]) -> str:
         "- Dangerous bash commands (rm -rf /, piping to sh) are blocked automatically.",
         "- If a tool returns an error, diagnose the cause before retrying.",
         "- Do not use sed/awk/cat via bash when the read/edit/write tools are available.",
+        "- **activate_skill**: Only call it ONCE per skill per conversation. "
+          "Once a skill's content has been loaded (it appears earlier in the conversation), "
+          "do NOT call activate_skill again for that same skill — the content is already available.",
         "",
     ]
     return "\n".join(lines)
