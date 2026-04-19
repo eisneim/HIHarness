@@ -171,12 +171,21 @@ async def _handle_agent_chat(
                     "status": "done"
                 }
             })
+        elif t == "skill_activated":
+            print(f"[ws] skill_activated: skillId={data.get('skillId')}")
+            await manager.send(client_id, {
+                "type": "WS_LLM_SKILL_ACTIVATED",
+                "data": {
+                    "skillId": data.get("skillId"),
+                }
+            })
         elif t == "done":
             await manager.send(client_id, {
                 "type": "WS_LLM_DONE",
                 "data": {
                     "taskId": taskId,
                     "text": data["final_content"],
+                    "activeSkillIds": data.get("activeSkillIds", []),
                     "time": time.time()
                 }
             })

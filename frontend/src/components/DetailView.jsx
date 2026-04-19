@@ -1,18 +1,111 @@
 import React from 'react'
 import { connect } from 'react-redux'
-import { toggleToolEnabled, selectConfig, toggleSkillEnabled } from '../actions/act.context.jsx'
+import { toggleToolEnabled, selectConfig, toggleSkillEnabled, updateItemField } from '../actions/act.context.jsx'
+
+// Which item types are editable, and which field to edit
+const EDITABLE_ITEMS = {
+  user: 'content',
+  assistant: 'content',
+  tool_exec: 'toolResult',
+  error: 'content',
+}
 
 class DetailView extends React.Component {
-  handleToggleTool(toolId) {
-    this.props.dispatch(toggleToolEnabled(toolId))
+  constructor(props) {
+    super(props)
+    this.state = {
+      // { fieldPath: { localValue, isDirty } } e.g. { 'content': { localValue: '...', isDirty: false } }
+      localValues: {},
+    }
   }
 
-  handleToggleSkill(skillId) {
-    this.props.dispatch(toggleSkillEnabled(skillId))
+  // When selected item changes, reset local values
+  componentDidUpdate(prevProps) {
+    if (prevProps.selectedItemId !== this.props.selectedItemId) {
+      this.setState({ localValues: {} })
+    }
   }
 
-  handleBackToList() {
-    this.props.dispatch(selectConfig(null))
+  _getItem() {
+    const { tasks, selectedItemId } = this.props
+    for (const t of tasks) {
+      const found = t.items.find(i => i.id === selectedItemId)
+      if (found) return { item: found, taskId: t.id }
+    }
+    return null
+  }
+
+  _getLocalValue(field) {
+    const key = field
+    if (this.state.localValues[key] !== undefined) {
+      return this.state.localValues[key].localValue
+    }
+    const result = this._getItem()
+    if (!result) return ''
+    return result.item[field] || ''
+  }
+
+  _isDirty(field) {
+    const key = field
+    return this.state.localValues[key] !== undefined
+      ? this.state.localValues[key].isDirty
+      : false
+  }
+
+  _handleChange(field, value) {
+    const result = this._getItem()
+    if (!result) return
+    const original = result.item[field] || ''
+    this.setState(s => ({
+      localValues: {
+        ...s.localValues,
+        [field]: { localValue: value, isDirty: value !== original }
+      }
+    }))
+  }
+
+  _handleBlur(field) {
+    const key = field
+    const entry = this.state.localValues[key]
+    if (!entry || !entry.isDirty) return
+    const result = this._getItem()
+    if (!result) return
+    this.props.dispatch(updateItemField(result.taskId, result.item.id, field, entry.localValue))
+    this.setState(s => ({
+      localValues: {
+        ...s.localValues,
+        [key]: { ...s.localValues[key], isDirty: false }
+      }
+    }))
+  }
+
+  _renderEditableField(item, taskId, field, label, extraClass = '') {
+    const value = this._getLocalValue(field)
+    const isDirty = this._isDirty(field)
+    return (
+      <div className="detail-view__field">
+        <label className="detail-view__label">{label}</label>
+        <textarea
+          className={`detail-view__textarea ${extraClass}`}
+          value={value}
+          rows={extraClass.includes('--tall') ? 20 : 3}
+          onChange={e => this._handleChange(field, e.target.value)}
+          onBlur={() => this._handleBlur(field)}
+        />
+        <div className={`detail-view__save-hint detail-view__save-hint--${isDirty ? 'dirty' : 'saved'}`}>
+          {isDirty ? '未保存' : '已保存'}
+        </div>
+      </div>
+    )
+  }
+
+  _renderReadOnlyField(label, children) {
+    return (
+      <div className="detail-view__field">
+        <label className="detail-view__label">{label}</label>
+        {children}
+      </div>
+    )
   }
 
   // ---- Tool Detail ----
@@ -137,13 +230,12 @@ class DetailView extends React.Component {
 
   // ---- Task Item Detail ----
   renderTaskItemDetail() {
-    const { tasks, selectedItemId } = this.props
-    let item = null
-    for (const t of tasks) {
-      const found = t.items.find(i => i.id === selectedItemId)
-      if (found) { item = found; break }
-    }
-    if (!item) return null
+    const result = this._getItem()
+    if (!result) return null
+    const { item, taskId } = result
+
+    // Determine if this item type is editable
+    const editableField = EDITABLE_ITEMS[item.type]
 
     return (
       <div className="detail-view__section">
@@ -153,52 +245,58 @@ class DetailView extends React.Component {
           {item.type === 'user' && '👤 用户消息'}
           {item.type === 'assistant' && '🤖 助手回复'}
           {item.type === 'error' && '❌ 错误'}
+          {editableField && (
+            <span className="detail-view__section-editable-hint">（可编辑）</span>
+          )}
         </div>
 
         {item.tool_call_id && (
-          <div className="detail-view__field">
-            <label className="detail-view__label">tool_call_id</label>
+          this._renderReadOnlyField('tool_call_id',
             <div className="detail-view__value detail-view__value--mono">{item.tool_call_id}</div>
-          </div>
+          )
         )}
 
         {item.toolArgs && (
-          <div className="detail-view__field">
-            <label className="detail-view__label">参数</label>
+          this._renderReadOnlyField('参数',
             <pre className="detail-view__code">{item.toolArgs}</pre>
-          </div>
+          )
         )}
 
-        {(item.content || item.toolResult) && (
-          <div className="detail-view__field">
-            <label className="detail-view__label">内容</label>
+        {/* Editable content/toolResult field */}
+        {editableField ? (
+          this._renderEditableField(item, taskId, editableField, '内容', 'detail-view__textarea--tall')
+        ) : (
+          (item.content || item.toolResult) && this._renderReadOnlyField('内容',
             <pre className="detail-view__code detail-view__code--scrollable">
               {item.toolResult || item.content}
             </pre>
-          </div>
+          )
         )}
 
         {item.reasoning && (
-          <div className="detail-view__field">
-            <label className="detail-view__label">推理</label>
+          this._renderReadOnlyField('推理',
             <pre className="detail-view__code detail-view__code--think">{item.reasoning}</pre>
-          </div>
+          )
+        )}
+
+        {item.tool_calls && item.tool_calls.length > 0 && (
+          this._renderReadOnlyField('tool_calls',
+            <pre className="detail-view__code">{JSON.stringify(item.tool_calls, null, 2)}</pre>
+          )
         )}
 
         {item.status && (
-          <div className="detail-view__field">
-            <label className="detail-view__label">状态</label>
+          this._renderReadOnlyField('状态',
             <div className={`detail-view__value detail-view__value--status detail-view__value--status-${item.status}`}>
               {item.status}
             </div>
-          </div>
+          )
         )}
 
         {item.enabled !== undefined && (
-          <div className="detail-view__field">
-            <label className="detail-view__label">参与 Context</label>
+          this._renderReadOnlyField('参与 Context',
             <div className="detail-view__value">{item.enabled ? '是' : '否'}</div>
-          </div>
+          )
         )}
       </div>
     )

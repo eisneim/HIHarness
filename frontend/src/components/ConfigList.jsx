@@ -1,6 +1,6 @@
 import React from 'react'
 import { connect } from 'react-redux'
-import { updateSystemPrompt, selectConfig, toggleToolEnabled } from '../actions/act.context.jsx'
+import { updateSystemPrompt, selectConfig, toggleToolEnabled, toggleSkillEnabled, toggleSkillContentInjected } from '../actions/act.context.jsx'
 
 const TYPE_ICONS = {
   tool_call: '🔧',
@@ -24,6 +24,16 @@ class ConfigList extends React.Component {
   // ---- Skill ----
   handleSkillClick(skillId) {
     this.props.dispatch(selectConfig(skillId))
+  }
+
+  handleSkillToggle(e, skillId) {
+    e.stopPropagation()
+    this.props.dispatch(toggleSkillEnabled(skillId))
+  }
+
+  handleSkillContentToggle(e, skillId) {
+    e.stopPropagation()
+    this.props.dispatch(toggleSkillContentInjected(skillId))
   }
 
   // ---- MCP ----
@@ -84,6 +94,23 @@ class ConfigList extends React.Component {
           >
             <span className="config-list__item-icon">⚙</span>
             <span className="config-list__item-name">{skill.name}</span>
+            {skill.contentInjected ? (
+              <span
+                className={`config-list__skill-content-btn config-list__skill-content-btn--on`}
+                title="由 LLM 激活后自动注入（通过 Task 开关控制）"
+              >
+                Content ✓
+              </span>
+            ) : (
+              <button
+                className={`config-list__skill-content-btn ${skill.enabled === false ? 'config-list__skill-content-btn--off' : ''}`}
+                onClick={(e) => this.handleSkillContentToggle(e, skill.id)}
+                disabled={skill.enabled === false}
+                title={skill.enabled === false ? '需先启用技能' : '注入 Content（点击启用）'}
+              >
+                Content ○
+              </button>
+            )}
             {skill.enabled === false && <span className="config-list__badge">off</span>}
           </div>
         ))}

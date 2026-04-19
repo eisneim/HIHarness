@@ -21,12 +21,19 @@ class MarkdownItem extends React.Component {
     this.setState(s => ({ reasoningExpanded: !s.reasoningExpanded }))
   }
 
+  handleClick = () => {
+    if (this.props.onSelect) this.props.onSelect()
+  }
+
   render() {
-    const { content, reasoning, icon, type } = this.props
+    const { content, reasoning, icon, type, isSelected } = this.props
     const { raw, reasoningExpanded } = this.state
 
     return (
-      <div className={`chat-bubble chat-bubble--${type}`}>
+      <div
+        className={`chat-bubble chat-bubble--${type} ${isSelected ? 'chat-bubble--selected' : ''}`}
+        onClick={this.handleClick}
+      >
         <div className="chat-bubble__header">
           <span className="chat-bubble__icon">{icon}</span>
           <span className="chat-bubble__role">
@@ -165,6 +172,8 @@ class ColLeft extends React.Component {
           reasoning={item.reasoning}
           icon="🤖"
           type="assistant"
+          isSelected={isSelected}
+          onSelect={() => this.handleItemClick(item.id)}
         />
       )
     }

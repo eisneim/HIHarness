@@ -133,35 +133,27 @@ def _enabled_tools_section(tools: Dict[str, Any]) -> str:
 
 
 def _skills_section(skills: List[Dict]) -> str:
-    """List available skills (always-on and user-invocable) by name only.
+    """List available skills by name and activation hint.
 
-    Skill CONTENT is NOT included here — skills are loaded dynamically on demand
-    (user-invocable via slash command, always-on when explicitly referenced).
-    This keeps the base system prompt lean; the model can request skill details
-    when needed.
+    Skill CONTENT is NOT included here — skill content is injected dynamically
+    via the activate_skill(skill_id) tool call.
     """
     if not skills:
         return ""
 
-    always_on = [s for s in skills if not s.get("userInvocable", True) and s.get("enabled", True)]
-    invocable = [s for s in skills if s.get("userInvocable", True) and s.get("enabled", True)]
+    enabled = [s for s in skills if s.get("enabled", True)]
 
     lines = ["# Skills", ""]
 
-    if always_on:
-        lines.append("Always-active skills (available on demand):")
-        for s in always_on:
-            name = s.get("name", s.get("id", "?"))
+    if enabled:
+        lines.append("Available skills:")
+        for s in enabled:
+            sid = s.get("id", "")
+            name = s.get("name", sid)
             when = s.get("whenToUse", s.get("description", ""))
-            lines.append(f"- **{name}**: {when}")
-        lines.append("")
-
-    if invocable:
-        lines.append("User-invocable skills (type the skill name to activate):")
-        for s in invocable:
-            name = s.get("name", s.get("id", "?"))
-            when = s.get("whenToUse", s.get("description", ""))
-            lines.append(f"- **{name}**: {when}")
+            hint = s.get("argumentHint", "")
+            hint_part = f" Hint: {hint}" if hint else ""
+            lines.append(f"- **{name}** (id={sid}){hint_part}: {when}")
         lines.append("")
 
     return "\n".join(lines)

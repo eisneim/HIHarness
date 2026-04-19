@@ -135,20 +135,27 @@ class WS {
         })
         break
 
-      case 'WS_LLM_DONE':
+      case 'WS_LLM_DONE': {
+        const activeSkillIds = data.activeSkillIds || []
         this.store.dispatch({
           type: 'AGENT_DONE',
           payload: {
             taskId: data.taskId,
             text: data.text,
+            activeSkillIds,
             time: data.time
           }
+        })
+        // Sync skill contentInjected: active → true, others → false
+        activeSkillIds.forEach(skillId => {
+          this.store.dispatch({ type: 'SET_SKILL_CONTENT_INJECTED', payload: { skillId, value: true } })
         })
         this.store.dispatch({
           type: 'SENDING_SET',
           payload: false
         })
         break
+      }
 
       case 'WS_LLM_INTERRUPTED':
         this.store.dispatch({
@@ -174,6 +181,13 @@ class WS {
 
       case 'error':
         console.error('Server error:', msg.error)
+        break
+
+      case 'WS_LLM_SKILL_ACTIVATED':
+        this.store.dispatch({
+          type: 'SET_SKILL_CONTENT_INJECTED',
+          payload: { skillId: data.skillId, value: true }
+        })
         break
 
       default:

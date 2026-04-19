@@ -123,22 +123,17 @@ def create_app(debug: bool = False):
     except Exception as e:
         print(f"[server] MCP initialization failed (non-fatal): {e}")
 
-    # Load skill configs from yaml and merge into skill dicts
+    # Load skill configs from yaml and merge into skill dicts.
+    # Keys ending in "Env" are kept as-is (e.g. apiKeyEnv: "GRS_API_KEY").
+    # They are resolved at activate_skill call time in agent_core.py.
     skill_cfgs: dict = cd.get("skills", {})
     skills_with_config: list = []
     for skill in DEFAULT_SKILLS:
         skill_id = skill.get("id", "")
         cfg = skill_cfgs.get(skill_id, {})
-        # Resolve env var values (e.g. apiKeyEnv → actual env var)
-        resolved_cfg = {}
-        for k, v in cfg.items():
-            if isinstance(v, str) and v.endswith("Env"):
-                resolved_cfg[k] = os.environ.get(v, "")
-            else:
-                resolved_cfg[k] = v
         skill_copy = dict(skill)
-        if resolved_cfg:
-            skill_copy["config"] = resolved_cfg
+        if cfg:
+            skill_copy["config"] = dict(cfg)
         skills_with_config.append(skill_copy)
 
     # ── Prompt builder setup ──────────────────────────────────────────────────

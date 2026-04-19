@@ -826,7 +826,37 @@ $c-selected: #094771;
 
   &__item-icon { font-size: 12px; flex-shrink: 0; }
   &__item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  &__badge { font-size: 9px; background: $c-error; color: #fff; padding: 1px 5px; border-radius: 3px; margin-left: auto; }
+  &__badge { font-size: 9px; background: $c-error; color: #fff; padding: 1px 5px; border-radius: 3px; flex-shrink: 0; }
+
+  &__skill-content-btn {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    border: 1px solid;
+    font-family: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s;
+
+    &--on {
+      background: rgba($c-success, 0.15);
+      border-color: $c-success;
+      color: $c-success;
+      &:hover { background: rgba($c-success, 0.25); }
+    }
+    &--off {
+      background: transparent;
+      border-color: $c-border;
+      color: $c-text-dim;
+      cursor: not-allowed;
+    }
+    &:not(&--off):not(&--on) {
+      background: transparent;
+      border-color: $c-border;
+      color: $c-text-dim;
+      &:hover { border-color: $c-accent; color: $c-accent; }
+    }
+  }
 }
 
 // Detail View - Tool enable/disable toggle
@@ -943,6 +973,7 @@ $c-selected: #094771;
 
     &:focus { border-color: $c-accent; }
     &--system { min-height: 120px; }
+    &--tall { min-height: 60vh; }
   }
 
   &__field {
@@ -1066,6 +1097,27 @@ $c-selected: #094771;
     &--ok { background: rgba($c-success, 0.15); color: $c-success; border: 1px solid rgba($c-success, 0.3); }
     &--warn { background: rgba($c-warn, 0.15); color: $c-warn; border: 1px solid rgba($c-warn, 0.3); }
     &--error { background: rgba($c-error, 0.15); color: $c-error; border: 1px solid rgba($c-error, 0.3); }
+  }
+
+  &__textarea {
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 11px;
+  }
+
+  &__save-hint {
+    font-size: 10px;
+    margin-top: 3px;
+    &--dirty { color: $c-warn; }
+    &--saved { color: $c-text-dim; }
+  }
+
+  &__section-editable-hint {
+    font-size: 10px;
+    color: $c-text-dim;
+    font-weight: normal;
+    margin-left: 6px;
+    text-transform: none;
+    letter-spacing: 0;
   }
 }
 

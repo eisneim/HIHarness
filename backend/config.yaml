@@ -16,5 +16,5 @@ agent:
 skills:
   grs-nano-banana:
     apiBase: "https://grsai.dakka.com.cn"
-    apiKeyEnv: "GRS_API_KEY"   # 从环境变量读取
+    apiKeyEnv: "GRS_API"   # 从环境变量读取
 

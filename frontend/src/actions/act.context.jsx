@@ -37,6 +37,13 @@ export function expandTask(taskId) {
   }
 }
 
+export function collapseTask(taskId) {
+  return {
+    type: 'COLLAPSE_TASK',
+    payload: { taskId }
+  }
+}
+
 // ---- Config Actions ----
 
 // Server's built base system prompt (read-only, displayed in Col3)
@@ -87,6 +94,20 @@ export function toggleSkillEnabled(skillId) {
   return {
     type: 'TOGGLE_SKILL_ENABLED',
     payload: { skillId }
+  }
+}
+
+export function toggleSkillContentInjected(skillId) {
+  return {
+    type: 'TOGGLE_SKILL_CONTENT_INJECTED',
+    payload: { skillId }
+  }
+}
+
+export function setSkillContentInjected(skillId, value = true) {
+  return {
+    type: 'SET_SKILL_CONTENT_INJECTED',
+    payload: { skillId, value }
   }
 }
 
@@ -167,6 +188,13 @@ export function removeTask(taskId) {
   return {
     type: 'REMOVE_TASK',
     payload: { taskId }
+  }
+}
+
+export function updateItemField(taskId, itemId, field, value) {
+  return {
+    type: 'UPDATE_ITEM_FIELD',
+    payload: { taskId, itemId, field, value }
   }
 }
 

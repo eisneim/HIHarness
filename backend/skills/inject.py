@@ -1,23 +1,12 @@
 """
-Skill injection — converts enabled skills into user messages visible to the model.
+Skill injection helpers.
 
-Key insight (from Claude Code's processSlashCommand.tsx):
-  Skill content goes into a user message marked as `isMeta: True`.
-  This makes it visible to the model but hidden from the user in the UI.
+Skill content injection is controlled exclusively by the frontend's `contentInjected`
+toggle. When `contentInjected=True`, build_messages_from_state injects the skill
+content into the system prompt.
 
-  - `context: 'inline'`  → skill content is expanded into the current conversation
-                            as a meta user message before the user's new input.
-  - `context: 'fork'`    → skill runs in a sub-agent (not implemented here;
-                            `agent_core.py` notes the intent for future use).
-  - No `context` set     → defaults to inline expansion.
-
-Only skills with `userInvocable=False` are auto-injected (always-on skills).
-Skills with `userInvocable=True` are invoked explicitly via slash commands.
-
-Usage:
-  from skills.inject import inject_skill_into_messages, build_skill_user_message
-
-  messages = inject_skill_into_messages(skills, messages)
+This module provides build_skill_user_message for constructing meta user messages
+if needed in the future (e.g. slash command path).
 """
 from __future__ import annotations
 
@@ -98,88 +87,12 @@ def inject_skill_into_messages(
     messages: List[Dict[str, Any]],
     *,
     enabled_only: bool = True,
-    inject_user_invocable: bool = False,
 ) -> List[Dict[str, Any]]:
-    """Inject enabled skills into the messages list as meta user messages.
-
-    Skills are injected *before* the last user message so the model sees them
-    as contextual guidance for the user's latest input.
-
-    Behaviour per skill:
-      - `userInvocable=True` (default): only injected if `inject_user_invocable=True`
-        (i.e. when a user explicitly invoked the skill via slash command).
-      - `userInvocable=False`: always injected if `enabled_only=True` and the skill
-        has non-empty content.
-
-    `context: 'fork'` skills are skipped here — `agent_core.py` handles sub-agent
-    launching separately.
-
-    Args:
-        skills:  List of skill dicts (from DEFAULT_SKILLS or BUNDLED_SKILLS).
-        messages: Current messages list (will not be mutated).
-        enabled_only: Only inject skills where `skill['enabled'] is True`.
-        inject_user_invocable: Also inject skills where `userInvocable=True`
-            (set to True when a user explicitly triggered a slash command).
-
-    Returns:
-        A new messages list with skill meta messages inserted.
+    """DEPRECATED: Skill content injection is handled exclusively via the system prompt
+    in build_messages_from_state (contentInjected=True -> content in system prompt).
+    This function is a no-op pass-through.
     """
-    # Collect skills to inject
-    to_inject: List[Dict[str, Any]] = []
-    for skill in skills:
-        if enabled_only and not skill.get('enabled', True):
-            continue
-
-        user_invocable = skill.get('userInvocable', True)
-
-        # Skip fork skills — handled elsewhere (sub-agent path)
-        if skill.get('context') == 'fork':
-            continue
-
-        # Only auto-inject non-user-invocable (always-on) skills,
-        # unless the caller explicitly asked to inject user-invocable ones too.
-        if user_invocable and not inject_user_invocable:
-            continue
-
-        # Skip skills with no content
-        if not get_skill_content(skill).strip():
-            continue
-
-        to_inject.append(skill)
-
-    if not to_inject:
-        return list(messages)
-
-    # Build meta messages for each skill (preserve injection order)
-    skill_msgs = [
-        build_skill_user_message(
-            skill_content=get_skill_content(skill),
-            skill_name=skill['name'],
-            skill_id=skill.get('id'),
-            skill_source=skill.get('source'),
-        )
-        for skill in to_inject
-    ]
-
-    # Insert before the last user message so the model gets skill context
-    # before processing the user's current input.
-    result = list(messages)
-
-    # Find the index of the last user message
-    last_user_idx = -1
-    for i in range(len(result) - 1, -1, -1):
-        if result[i].get('role') == 'user':
-            last_user_idx = i
-            break
-
-    if last_user_idx >= 0:
-        result[last_user_idx:last_user_idx] = skill_msgs
-    else:
-        # No user message found; append skill messages at the end
-        result.extend(skill_msgs)
-
-    return result
-
+    return list(messages)
 
 # ── Helpers for agent_core ────────────────────────────────────────────────────
 

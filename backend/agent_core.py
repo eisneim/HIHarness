@@ -28,6 +28,89 @@ from backend.skills.inject import (
 from backend import prompt_builder
 
 
+# ── activate_skill tool ────────────────────────────────────────────────────────
+
+def _collect_activate_skill_ids(messages: List[Dict]) -> List[str]:
+    """Scan messages for activate_skill tool results and return unique skill IDs.
+
+    Tool result content starts with a JSON header, e.g.:
+      {"skill_id": "grs-nano-banana"}\n<actual content>
+    """
+    active_ids: List[str] = []
+    for msg in messages:
+        if msg.get("role") != "tool":
+            continue
+        content: str = msg.get("content", "") or ""
+        if content.startswith("Error:"):
+            continue
+        # Parse JSON header to extract skill_id
+        try:
+            first_line_end = content.index("\n")
+            header = json.loads(content[:first_line_end])
+            sid = header.get("skill_id", "")
+            if sid and sid not in active_ids:
+                active_ids.append(sid)
+        except (ValueError, json.JSONDecodeError):
+            continue
+    return active_ids
+
+
+def _create_activate_skill_tool() -> Tool:
+    """Returns skill content + resolved config as a tool result so the LLM can read and use it.
+
+    Config values ending in 'Env' (e.g. apiKeyEnv) are resolved from environment variables
+    and included as plain keys (e.g. apiKey) in the result, so the Agent has everything
+    it needs without hunting through files.
+    """
+    skill_map: Dict[str, Dict] = {s["id"]: s for s in DEFAULT_SKILLS}
+
+    def execute(skill_id: str) -> str:
+        skill = skill_map.get(skill_id)
+        if not skill:
+            available = ", ".join(sorted(skill_map.keys())) or "(none)"
+            return f"Error: Skill '{skill_id}' not found. Available skills: {available}"
+
+        content = skill.get("content", "")
+        if not content:
+            return f"Error: Skill '{skill_id}' has no content."
+
+        # Resolve *Env keys: apiKeyEnv → read env var name from value, store under stripped key
+        # Example: {apiKeyEnv: "GRS_API_KEY"} → reads os.environ["GRS_API_KEY"], stores as {apiKey: "..."}
+        raw_cfg: Dict[str, str] = skill.get("config", {}) or {}
+        resolved_cfg = {}
+        for k, v in raw_cfg.items():
+            if isinstance(v, str) and k.endswith("Env"):
+                env_name = v  # value is the env var name
+                plain_key = k[:-3]  # strip "Env" suffix
+                resolved_cfg[plain_key] = os.environ.get(env_name, "")
+            else:
+                resolved_cfg[k] = v
+
+        if resolved_cfg:
+            cfg_lines = "\n".join(f"  {k}: {v}" for k, v in resolved_cfg.items())
+            return json.dumps({"skill_id": skill_id, "config": resolved_cfg}) + "\n" + content + f"\n\n[Config] (resolved from environment)\n{cfg_lines}"
+        return json.dumps({"skill_id": skill_id}) + "\n" + content
+
+    return Tool(
+        name="activate_skill",
+        description=(
+            "Load the content/instructions of a named skill so you can use it. "
+            "Returns the skill's full content as a tool result — read it carefully and apply its instructions."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "skill_id": {
+                    "type": "string",
+                    "description": "The unique identifier of the skill to activate (e.g. 'grs-image')."
+                }
+            },
+            "required": ["skill_id"]
+        },
+        execute=execute,
+    )
+
+
 class PiAgent:
     def __init__(
         self,
@@ -55,6 +138,7 @@ class PiAgent:
             "notebook_edit": create_notebook_edit_tool(),
             "todo_write": create_todo_write_tool(),
             "sleep": create_sleep_tool(),
+            "activate_skill": _create_activate_skill_tool(),
         }
 
     def register_mcp_tools(self, tools: Dict[str, Tool]) -> None:
@@ -118,7 +202,7 @@ class PiAgent:
             specs.append(spec)
         return specs
 
-    def build_messages_from_state(self, state: Dict) -> List[Dict]:
+    def build_messages_from_state(self, state: Dict, callback: Optional[Callable] = None) -> List[Dict]:
         """Convert frontend state to OpenAI messages format.
 
         The frontend Redux store is the single source of truth for the LLM context.
@@ -200,13 +284,19 @@ class PiAgent:
         frontend_skill_map = {s["id"]: s for s in state.get("skills", [])}
         backend_skill_map = {s["id"]: s for s in prompt_builder._skills}
         enabled_skills = []
+        # Track which skill ids have contentInjected=true (frontend controls these)
+        frontend_injected_ids = set()
         for skill in DEFAULT_SKILLS:
             skill_id = skill.get("id", "")
             fe_skill = frontend_skill_map.get(skill_id, {})
             backend_skill = backend_skill_map.get(skill_id, {})
             enabled = fe_skill.get("enabled", skill.get("enabled", True))
+            content_injected = fe_skill.get("contentInjected", False)
             skill_copy = dict(skill)  # copy so we don't mutate DEFAULT_SKILLS
             skill_copy["enabled"] = enabled
+            # Track frontend-controlled injections (to skip in auto-inject and notify FE)
+            if content_injected and enabled:
+                frontend_injected_ids.add(skill_id)
             # Merge backend config (apiKey, apiBase etc.) if present
             if "config" in backend_skill:
                 skill_copy["config"] = dict(backend_skill["config"])
@@ -219,11 +309,12 @@ class PiAgent:
             enabled_tools=enabled_tools,
             enabled_skills=enabled_skills,
         )
+
+        # Build system prompt from sections
         if prompt_sections:
             system_content = "\n\n".join(prompt_sections)
             messages.insert(0, {"role": "system", "content": system_content})
 
-        # ── Skill metadata (logged for observability) ───────────────────────
         skill_tools = get_skill_allowed_tools(enabled_skills)
         if skill_tools:
             print(f"[skills] allowedTools from enabled skills: {skill_tools}")
@@ -231,8 +322,6 @@ class PiAgent:
         skill_model = get_skill_model_override(enabled_skills)
         if skill_model:
             print(f"[skills] model override from highest-priority skill: {skill_model}")
-            # NOTE: model override is noted here; apply it in the run() loop
-            # by checking `self.model` vs the override before each API call.
 
         return messages
 
@@ -275,9 +364,11 @@ class PiAgent:
         iteration = 0
         final_response = ""
 
-        messages = self.build_messages_from_state(state)
+        messages = self.build_messages_from_state(state, callback=callback)
         # NOTE: user message is already in state.tasks[].items → included via build_messages_from_state.
         # Do NOT append it again here, or it will be duplicated.
+
+        active_skill_ids: List[str] = []
 
 
         print(f"[agent] debug={self.debug}, workspace_dir={self.workspace_dir}, task_id={task_id}")
@@ -459,6 +550,7 @@ class PiAgent:
                             "content": result
                         })
 
+                    active_skill_ids = _collect_activate_skill_ids(messages)
                     continue
 
                 else:
@@ -481,7 +573,7 @@ class PiAgent:
                         print(f"[debug] final context ({len(messages)} msgs)")
 
                     if use_stream:
-                        await callback({"type": "done", "taskId": task_id, "final_content": final_response})
+                        await callback({"type": "done", "taskId": task_id, "final_content": final_response, "activeSkillIds": active_skill_ids})
                     break
 
             return final_response

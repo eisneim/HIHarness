@@ -27,8 +27,28 @@ export default function contextReducer(props = {}, action, spdpd, state) {
     // ---- Update skills from server ----
     case 'UPDATE_SKILLS':
       return update(props, {
-        skills: { $set: payload.skills }
+        skills: { $set: payload.skills.map(s => ({ ...s, contentInjected: false })) }
       })
+
+    case 'TOGGLE_SKILL_CONTENT_INJECTED': {
+      const skillIdx = props.skills.findIndex(s => s.id === payload.skillId)
+      if (skillIdx < 0) return props
+      return update(props, {
+        skills: {
+          [skillIdx]: { contentInjected: { $apply: v => !v } }
+        }
+      })
+    }
+
+    case 'SET_SKILL_CONTENT_INJECTED': {
+      const skillIdx = props.skills.findIndex(s => s.id === payload.skillId)
+      if (skillIdx < 0) return props
+      return update(props, {
+        skills: {
+          [skillIdx]: { contentInjected: { $set: payload.value } }
+        }
+      })
+    }
 
     // ---- UI State ----
     case 'SELECT_ITEM':
@@ -62,6 +82,13 @@ export default function contextReducer(props = {}, action, spdpd, state) {
       if (props.expandedTaskIds.includes(payload.taskId)) return props
       return update(props, {
         expandedTaskIds: { $push: [payload.taskId] }
+      })
+    }
+
+    case 'COLLAPSE_TASK': {
+      if (!props.expandedTaskIds.includes(payload.taskId)) return props
+      return update(props, {
+        expandedTaskIds: { $set: props.expandedTaskIds.filter(id => id !== payload.taskId) }
       })
     }
 
@@ -239,6 +266,24 @@ export default function contextReducer(props = {}, action, spdpd, state) {
         tasks: {
           [taskIdx]: {
             items: { $set: newItems }
+          }
+        }
+      })
+    }
+
+    case 'UPDATE_ITEM_FIELD': {
+      const taskIdx = props.tasks.findIndex(t => t.id === payload.taskId)
+      if (taskIdx < 0) return props
+      const itemIdx = props.tasks[taskIdx].items.findIndex(i => i.id === payload.itemId)
+      if (itemIdx < 0) return props
+      return update(props, {
+        tasks: {
+          [taskIdx]: {
+            items: {
+              [itemIdx]: {
+                [payload.field]: { $set: payload.value }
+              }
+            }
           }
         }
       })
@@ -441,6 +486,7 @@ export default function contextReducer(props = {}, action, spdpd, state) {
 
       if (hasStreamingContent) {
         const assistantItem = buildAssistantItem((task.assistantContent || '').trim())
+        const activeIds = payload.activeSkillIds || []
         return update(props, {
           tasks: {
             [taskIdx]: {
@@ -450,12 +496,17 @@ export default function contextReducer(props = {}, action, spdpd, state) {
               items: { $push: [assistantItem] }
             }
           },
-          selectedItemId: { $set: assistantItem.id }
+          selectedItemId: { $set: assistantItem.id },
+          skills: props.skills.map(s => ({
+            ...s,
+            contentInjected: activeIds.includes(s.id),
+          }))
         })
       }
 
       // Otherwise (tool calls were involved), add the final assistant item
       const assistantItem = buildAssistantItem(payload.text || '')
+      const activeIds = payload.activeSkillIds || []
       return update(props, {
         tasks: {
           [taskIdx]: {
@@ -464,7 +515,12 @@ export default function contextReducer(props = {}, action, spdpd, state) {
             items: { $push: [assistantItem] }
           }
         },
-        selectedItemId: { $set: assistantItem.id }
+        selectedItemId: { $set: assistantItem.id },
+        // Sync contentInjected: active → true, others → false
+        skills: props.skills.map(s => ({
+          ...s,
+          contentInjected: activeIds.includes(s.id),
+        }))
       })
     }
 

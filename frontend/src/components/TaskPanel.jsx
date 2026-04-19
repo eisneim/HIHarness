@@ -1,15 +1,18 @@
 import React from 'react'
 import { connect } from 'react-redux'
-import { toggleTaskExpanded, toggleTaskEnabled, selectItem, selectConfig, removeItem, removeTask } from '../actions/act.context.jsx'
+import { toggleTaskExpanded, toggleTaskEnabled, selectItem, selectConfig, removeItem, removeTask, expandTask, collapseTask } from '../actions/act.context.jsx'
 
 class TaskPanel extends React.Component {
   handleTaskToggle(taskId) {
+    // Toggle expand/collapse AND sync with left panel
     this.props.dispatch(toggleTaskExpanded(taskId))
   }
 
   handleTaskCheckbox(e, taskId) {
     e.stopPropagation()
     this.props.dispatch(toggleTaskEnabled(taskId))
+    // Auto-collapse in left panel after toggling enabled state
+    this.props.dispatch(collapseTask(taskId))
   }
 
   handleRemoveItem(e, taskId, itemId) {
