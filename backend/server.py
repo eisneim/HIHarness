@@ -29,6 +29,7 @@ import openai
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend.ws_handler import ConnectionManager, register_ws
 from backend.agent_core import PiAgent
@@ -116,6 +117,9 @@ def create_app(debug: bool = None):
     if debug is None:
         debug = os.environ.get("HIHARNESS_DEBUG", "").lower() in ("1", "true", "yes")
     app = FastAPI(title="HiHarness")
+
+    # StaticFiles will be mounted at the end of create_app (after WS), so WS routes take priority.
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -235,9 +239,6 @@ def create_app(debug: bool = None):
 
     register_ws(app, ctx)
 
-    @app.get("/")
-    async def index():
-        return HTMLResponse("<h1>HiHarness</h1><p>Connect via WebSocket at <code>/ws</code></p>")
 
     @app.get("/api/health")
     async def health():
@@ -511,6 +512,12 @@ output
         loop = asyncio.get_running_loop()
         paths = await loop.run_in_executor(_executor, _open_file_dialog_sync)
         return {"paths": paths}
+
+    # StaticFiles must be registered AFTER all API routes and WS so they take priority.
+    # It serves index.html as SPA fallback for unmatched routes.
+    public_dir = ROOT_PATH / "public"
+    if public_dir.exists() and public_dir.is_dir():
+        app.mount("/", StaticFiles(directory=str(public_dir), html=True), name="static")
 
     return app
 
