@@ -26,7 +26,7 @@ class MarkdownItem extends React.Component {
   }
 
   render() {
-    const { content, reasoning, icon, type, isSelected } = this.props
+    const { content, reasoning, icon, type, isSelected, onRetry } = this.props
     const { raw, reasoningExpanded } = this.state
 
     return (
@@ -42,6 +42,11 @@ class MarkdownItem extends React.Component {
           {reasoning && (
             <button className="chat-bubble__toggle" onClick={this.toggleReasoning} title={reasoningExpanded ? 'Hide thinking' : 'Show thinking'}>
               💭 {reasoningExpanded ? '▲' : '▼'}
+            </button>
+          )}
+          {onRetry && (
+            <button className="chat-bubble__toggle chat-bubble__toggle--retry" onClick={e => { e.stopPropagation(); onRetry() }} title="重新执行">
+              ↺
             </button>
           )}
           <button className="chat-bubble__toggle" onClick={this.toggle} title={raw ? 'Show rendered' : 'Show raw'}>
@@ -154,6 +159,47 @@ class ColLeft extends React.Component {
     }
   }
 
+  handleRetry = (taskId) => {
+    const { tasks } = this.props
+    const taskIdx = tasks.findIndex(t => t.id === taskId)
+    if (taskIdx < 0) return
+    const isLast = taskIdx === tasks.length - 1
+
+    let confirmed = false
+    if (isLast) {
+      confirmed = window.confirm('确定重新执行吗？当前回复将被清空。')
+    } else {
+      confirmed = window.confirm('该操作会删除后续所有任务，你确定吗？')
+    }
+    if (!confirmed) return
+
+    // If not the last task, remove all tasks after this one
+    if (!isLast) {
+      for (let i = tasks.length - 1; i > taskIdx; i--) {
+        this.props.dispatch({ type: 'REMOVE_TASK', payload: { taskId: tasks[i].id } })
+      }
+    }
+
+    // Clear assistant replies in this task (keep user message), then resend
+    this.props.dispatch({ type: 'RETRY_TASK', payload: { taskId } })
+
+    // Get the user message from the target task (first item)
+    const freshTasks = window.hiharness.store.getState().context.tasks
+    const targetTask = freshTasks.find(t => t.id === taskId)
+    if (!targetTask) return
+    const userMessage = targetTask.items[0]?.content
+    if (!userMessage || !window.hiharness.ws) return
+
+    const contextState = window.hiharness.store.getState().context
+    window.hiharness.ws.send({
+      type: 'agent_chat',
+      taskId,
+      prompt: userMessage,
+      state: contextState,
+    })
+    this.props.dispatch({ type: 'SENDING_SET', payload: true })
+  }
+
   handleTaskToggle = (e, taskId) => {
     e.stopPropagation()
     this.props.dispatch(toggleTaskExpanded(taskId))
@@ -188,6 +234,10 @@ class ColLeft extends React.Component {
     }
 
     if (type === 'assistant') {
+      // Only show retry on the last assistant item of the last task
+      const lastTask = this.props.tasks[this.props.tasks.length - 1]
+      const lastAssistant = lastTask?.items.filter(i => i.type === 'assistant').pop()
+      const showRetry = lastAssistant?.id === item.id
       return (
         <MarkdownItem
           key={item.id}
@@ -197,6 +247,7 @@ class ColLeft extends React.Component {
           type="assistant"
           isSelected={isSelected}
           onSelect={() => this.handleItemClick(item.id)}
+          onRetry={showRetry ? this.handleRetry : undefined}
         />
       )
     }

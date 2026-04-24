@@ -319,6 +319,25 @@ export default function contextReducer(props = {}, action, spdpd, state) {
       })
     }
 
+    // ---- Retry Task ----
+    case 'RETRY_TASK': {
+      const taskIdx = props.tasks.findIndex(t => t.id === payload.taskId)
+      if (taskIdx < 0) return props
+      // Keep only the first item (user message), discard everything after it
+      const newItems = props.tasks[taskIdx].items.slice(0, 1)
+      return update(props, {
+        tasks: {
+          [taskIdx]: {
+            completed: { $set: false },
+            thinkingContent: { $set: '' },
+            assistantContent: { $set: '' },
+            items: { $set: newItems }
+          }
+        },
+        selectedItemId: { $set: null }
+      })
+    }
+
     // ---- Agent Streaming ----
 
     case 'AGENT_START': {

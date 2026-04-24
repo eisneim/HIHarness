@@ -168,6 +168,14 @@ export function updateTaskCompleted(taskId, completed) {
   }
 }
 
+// ---- Retry Task (clear assistant replies and resend) ----
+export function retryTask(taskId) {
+  return {
+    type: 'RETRY_TASK',
+    payload: { taskId }
+  }
+}
+
 // ---- Item Actions ----
 
 export function toggleTaskEnabled(taskId) {
