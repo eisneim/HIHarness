@@ -47,10 +47,12 @@ def _collect_activate_skill_ids(messages: List[Dict]) -> List[str]:
         try:
             first_line_end = content.index("\n")
             header = json.loads(content[:first_line_end])
+            if not isinstance(header, dict):
+                continue
             sid = header.get("skill_id", "")
             if sid and sid not in active_ids:
                 active_ids.append(sid)
-        except (ValueError, json.JSONDecodeError):
+        except (ValueError, json.JSONDecodeError, TypeError):
             continue
     return active_ids
 

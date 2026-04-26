@@ -19,5 +19,19 @@
     "status": "in_progress",
     "priority": "high",
     "created": "2026-04-19T16:19:22.936291"
+  },
+  {
+    "id": "b2498ad6",
+    "content": "搭建后端骨架：server.py, ws_handler.py, agent_core.py, constants.py, project_manager.py",
+    "status": "in_progress",
+    "priority": "high",
+    "created": "2026-04-24T21:41:05.639585"
+  },
+  {
+    "id": "1054a809",
+    "content": "后端跑通 - 端口8009，MiniMax模型，Agent + Tools + Skills 正常",
+    "status": "completed",
+    "priority": "high",
+    "created": "2026-04-24T21:56:17.847426"
   }
 ]
